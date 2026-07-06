@@ -1,66 +1,52 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import styled from "styled-components";
+import { colors, fonts } from "@/styles/theme";
+
+const Main = styled.main`
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+`;
+
+const Wordmark = styled.h1`
+  margin: 0;
+  font-family: ${fonts.mono};
+  font-size: 56px;
+  font-weight: 500;
+  letter-spacing: 0.35em;
+  /* Optically recenter: letter-spacing adds a trailing gap after the last glyph. */
+  padding-left: 0.35em;
+`;
+
+const Tagline = styled.p`
+  margin: 0;
+  color: ${colors.textSecondary};
+  font-size: 15px;
+`;
+
+const StatusLine = styled.p`
+  margin: 24px 0 0;
+  font-family: ${fonts.mono};
+  font-size: 13px;
+  color: ${colors.textDim};
+
+  &::before {
+    content: "●";
+    margin-right: 8px;
+    color: ${colors.down};
+  }
+`;
 
 export default function Home() {
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.tsx file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <Main>
+      <Wordmark>PULSE</Wordmark>
+      <Tagline>Real-time crypto market dashboard</Tagline>
+      <StatusLine>engine offline — phase 0 scaffold</StatusLine>
+    </Main>
   );
 }
