@@ -6,7 +6,7 @@
  * view (hand-rolled fixed-height virtualisation — with "All" selected there
  * are 2,000+ rows and the DOM holds only the ~30 visible).
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import MarketRow, { GRID_MIN_WIDTH, gridColumns, ROW_HEIGHT } from "./market-row";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
@@ -82,26 +82,6 @@ const Title = styled.span`
 const Controls = styled.div`
   display: flex;
   gap: 20px;
-`;
-
-const SearchInput = styled.input`
-  font-family: ${fonts.mono};
-  font-size: 12px;
-  width: 170px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  border: 1px solid ${colors.border};
-  background: transparent;
-  color: ${colors.textPrimary};
-
-  &::placeholder {
-    color: ${colors.textDim};
-  }
-
-  &:focus {
-    outline: none;
-    border-color: ${colors.accent};
-  }
 `;
 
 const LimitGroup = styled.div`
@@ -194,25 +174,18 @@ const Empty = styled.p`
   color: ${colors.textDim};
 `;
 
-export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol: string) => void }) {
+interface MarketGridProps {
+  onSelectSymbol: (symbol: string) => void;
+  /** Global symbol search, owned by the top bar (it overrides local filters). */
+  query: string;
+}
+
+export default function MarketGrid({ onSelectSymbol, query }: MarketGridProps) {
   const version = useSyncExternalStore(subscribeToStore, getVersion, getServerVersion);
   const [sortKey, setSortKey] = useState<SortKey>("volume");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [limit, setLimit] = useState<RowLimit>(50);
   const [quote, setQuote] = useState<QuoteFilter>("USDT");
-  const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement | null>(null);
-
-  // Terminal convention: "/" focuses search from anywhere on the page.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.target instanceof HTMLInputElement) return;
-      event.preventDefault();
-      searchRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   const rows = useMemo(() => {
     void version; // the store's change signal; its maps mutate in place
@@ -254,20 +227,6 @@ export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol
       <Toolbar>
         <Title>MARKET · {marketStore.symbolCount.toLocaleString("en-US")} SYMBOLS LIVE</Title>
         <Controls>
-          <SearchInput
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setQuery("");
-                e.currentTarget.blur();
-              }
-            }}
-            placeholder="search symbols  /"
-            aria-label="Search symbols"
-            spellCheck={false}
-          />
           <LimitGroup>
             {QUOTES.map(({ label, value }) => (
               <LimitButton key={label} $active={quote === value} onClick={() => setQuote(value)}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import ConnectionStatus from "@/components/connection-status";
 import MarketGrid from "@/components/market-grid";
@@ -51,8 +51,41 @@ const Sub = styled.span`
   }
 `;
 
-const StatusSlot = styled.span`
+/**
+ * Search lives in the top bar because it acts globally — it overrides the
+ * grid's quote filter and row limit — unlike the grid-local controls in the
+ * toolbar below.
+ */
+const SearchInput = styled.input`
   margin-left: auto;
+  align-self: center;
+  font-family: ${fonts.mono};
+  font-size: 12px;
+  width: 180px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid ${colors.border};
+  background: transparent;
+  color: ${colors.textPrimary};
+
+  &::placeholder {
+    color: ${colors.textDim};
+  }
+
+  &:focus {
+    outline: none;
+    border-color: ${colors.accent};
+  }
+
+  @media (max-width: 600px) {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+`;
+
+const StatusSlot = styled.span`
+  align-self: center;
 `;
 
 const DegradedBanner = styled.div<{ $level: "warn" | "down" }>`
@@ -84,6 +117,8 @@ const DataArea = styled.div<{ $degraded: boolean }>`
 
 export default function Home() {
   const [selected, setSelected] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const handleSelect = useCallback((symbol: string) => setSelected(symbol), []);
   const handleClose = useCallback(() => setSelected(null), []);
   const connection = useConnectionState();
@@ -94,11 +129,36 @@ export default function Home() {
     marketStore.start();
   }, []);
 
+  // Terminal convention: "/" focuses search from anywhere on the page.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.target instanceof HTMLInputElement) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <Shell>
       <TopBar>
         <Brand>PULSE</Brand>
         <Sub>real-time crypto market dashboard</Sub>
+        <SearchInput
+          ref={searchRef}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setQuery("");
+              e.currentTarget.blur();
+            }
+          }}
+          placeholder="search symbols  /"
+          aria-label="Search symbols"
+          spellCheck={false}
+        />
         <StatusSlot>
           <ConnectionStatus state={connection} />
         </StatusSlot>
@@ -114,7 +174,7 @@ export default function Home() {
         </DegradedBanner>
       )}
       <DataArea $degraded={degraded}>
-        <MarketGrid onSelectSymbol={handleSelect} />
+        <MarketGrid onSelectSymbol={handleSelect} query={query} />
         {/* Keyed by symbol: switching pairs remounts with a fresh PairFeed. */}
         {selected !== null && <PairDetail key={selected} symbol={selected} onClose={handleClose} />}
       </DataArea>
