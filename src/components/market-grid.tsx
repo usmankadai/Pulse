@@ -6,7 +6,7 @@
  * view (hand-rolled fixed-height virtualisation — with "All" selected there
  * are 2,000+ rows and the DOM holds only the ~30 visible).
  */
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import MarketRow, { GRID_MIN_WIDTH, gridColumns, ROW_HEIGHT } from "./market-row";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
@@ -82,6 +82,26 @@ const Title = styled.span`
 const Controls = styled.div`
   display: flex;
   gap: 20px;
+`;
+
+const SearchInput = styled.input`
+  font-family: ${fonts.mono};
+  font-size: 12px;
+  width: 170px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid ${colors.border};
+  background: transparent;
+  color: ${colors.textPrimary};
+
+  &::placeholder {
+    color: ${colors.textDim};
+  }
+
+  &:focus {
+    outline: none;
+    border-color: ${colors.accent};
+  }
 `;
 
 const LimitGroup = styled.div`
@@ -180,15 +200,36 @@ export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [limit, setLimit] = useState<RowLimit>(50);
   const [quote, setQuote] = useState<QuoteFilter>("USDT");
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
+  // Terminal convention: "/" focuses search from anywhere on the page.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.target instanceof HTMLInputElement) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const rows = useMemo(() => {
     void version; // the store's change signal; its maps mutate in place
     let all = [...marketStore.getAll().values()];
-    if (quote !== "all") all = all.filter((t) => t.symbol.endsWith(quote));
+    const needle = query.trim().toUpperCase();
+    if (needle !== "") {
+      // A search means "find this symbol, wherever it is": it overrides the
+      // quote filter and the row limit rather than hiding matches.
+      all = all.filter((t) => t.symbol.includes(needle));
+    } else if (quote !== "all") {
+      all = all.filter((t) => t.symbol.endsWith(quote));
+    }
     const dir = sortDir === "desc" ? -1 : 1;
     all.sort((a, b) => dir * (metric(a, sortKey) - metric(b, sortKey)));
-    return limit === "all" ? all : all.slice(0, limit);
-  }, [version, sortKey, sortDir, limit, quote]);
+    if (needle !== "" || limit === "all") return all;
+    return all.slice(0, limit);
+  }, [version, sortKey, sortDir, limit, quote, query]);
 
   const handleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -213,6 +254,20 @@ export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol
       <Toolbar>
         <Title>MARKET · {marketStore.symbolCount.toLocaleString("en-US")} SYMBOLS LIVE</Title>
         <Controls>
+          <SearchInput
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setQuery("");
+                e.currentTarget.blur();
+              }
+            }}
+            placeholder="search symbols  /"
+            aria-label="Search symbols"
+            spellCheck={false}
+          />
           <LimitGroup>
             {QUOTES.map(({ label, value }) => (
               <LimitButton key={label} $active={quote === value} onClick={() => setQuote(value)}>
@@ -244,7 +299,9 @@ export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol
           <HeaderCell $right>2m Trend</HeaderCell>
         </HeaderRow>
         {rows.length === 0 ? (
-          <Empty>waiting for market data…</Empty>
+          <Empty>
+            {query.trim() !== "" ? `no symbols match "${query.trim()}"` : "waiting for market data…"}
+          </Empty>
         ) : (
           <Spacer style={{ height: totalHeight }}>
             {visible.map((ticker, i) => (
