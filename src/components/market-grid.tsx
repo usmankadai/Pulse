@@ -105,22 +105,17 @@ const LimitButton = styled.button<{ $active: boolean }>`
 `;
 
 /**
- * Owns horizontal panning on narrow screens: header and viewport share a
- * minimum width, so they overflow (and scroll) together and columns never
- * misalign. On desktop nothing overflows and this is inert.
+ * Sticky within the single scrolling Viewport: pinned to the top while rows
+ * scroll vertically, panning horizontally with them. Its first cell is
+ * additionally pinned left by gridColumns, covering the corner.
  */
-const HScroll = styled.div`
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-x: auto;
-`;
-
 const HeaderRow = styled.div`
   ${gridColumns};
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: ${colors.background};
   min-width: ${GRID_MIN_WIDTH}px;
-  flex-shrink: 0;
   padding: 0 16px;
   height: 32px;
   align-items: center;
@@ -148,16 +143,22 @@ const SortButton = styled.button<{ $active: boolean }>`
   }
 `;
 
+/**
+ * The one scroll container, both axes. Sticky binds to the nearest scrolling
+ * ancestor, so with a single scroller the pinned header (top) and pinned
+ * symbol column (left) are unambiguous — nested x/y scrollers make sticky
+ * behavior browser-dependent.
+ */
 const Viewport = styled.div`
   flex: 1;
   min-height: 0;
-  min-width: ${GRID_MIN_WIDTH}px;
-  overflow-y: auto;
+  overflow: auto;
   position: relative;
 `;
 
 const Spacer = styled.div`
   position: relative;
+  min-width: ${GRID_MIN_WIDTH}px;
 `;
 
 const Empty = styled.p`
@@ -223,7 +224,7 @@ export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol
           </LimitGroup>
         </Controls>
       </Toolbar>
-      <HScroll>
+      <Viewport ref={containerRef} onScroll={onScroll}>
         <HeaderRow>
           <HeaderCell>Symbol</HeaderCell>
           <SortButton $active={sortKey === "price"} onClick={() => handleSort("price")}>
@@ -237,24 +238,22 @@ export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol
           </SortButton>
           <HeaderCell $right>2m Trend</HeaderCell>
         </HeaderRow>
-        <Viewport ref={containerRef} onScroll={onScroll}>
-          {rows.length === 0 ? (
-            <Empty>waiting for market data…</Empty>
-          ) : (
-            <Spacer style={{ height: totalHeight }}>
-              {visible.map((ticker, i) => (
-                <MarketRow
-                  key={ticker.symbol}
-                  ticker={ticker}
-                  history={marketStore.getPriceHistory(ticker.symbol)}
-                  top={(start + i) * ROW_HEIGHT}
-                  onSelect={onSelectSymbol}
-                />
-              ))}
-            </Spacer>
-          )}
-        </Viewport>
-      </HScroll>
+        {rows.length === 0 ? (
+          <Empty>waiting for market data…</Empty>
+        ) : (
+          <Spacer style={{ height: totalHeight }}>
+            {visible.map((ticker, i) => (
+              <MarketRow
+                key={ticker.symbol}
+                ticker={ticker}
+                history={marketStore.getPriceHistory(ticker.symbol)}
+                top={(start + i) * ROW_HEIGHT}
+                onSelect={onSelectSymbol}
+              />
+            ))}
+          </Spacer>
+        )}
+      </Viewport>
     </Section>
   );
 }

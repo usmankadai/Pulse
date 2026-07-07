@@ -97,6 +97,22 @@ const Row = styled.div<{ $flash: Flash }>`
   &:hover {
     background: ${colors.surface};
   }
+
+  /* The pinned symbol cell (see gridColumns) needs an opaque background to
+     mask content scrolling beneath it, which would hide the row's flash
+     tint — so it gets the tint pre-blended into an opaque color instead:
+     #0a0b0d + 10% of up/down. Same flash-on/fade-off timing as the row. */
+  @media (max-width: 700px) {
+    & > :first-child {
+      background: ${(p) =>
+        p.$flash === "up" ? "rgb(14, 29, 25)" : p.$flash === "down" ? "rgb(34, 17, 21)" : colors.background};
+      transition: ${(p) => (p.$flash ? "none" : `background ${FLASH_MS}ms ease-out`)};
+    }
+
+    &:hover > :first-child {
+      background: ${colors.surface};
+    }
+  }
 `;
 
 const SymbolCell = styled.span`
