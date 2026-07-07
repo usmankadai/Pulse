@@ -154,6 +154,7 @@ const Viewport = styled.div`
   min-height: 0;
   overflow: auto;
   position: relative;
+  overscroll-behavior: contain;
 `;
 
 const Spacer = styled.div`
@@ -162,6 +163,10 @@ const Spacer = styled.div`
 `;
 
 const Empty = styled.p`
+  /* Sticky-left pins it to the visible pane, so it centers on screen even
+     when the header forces the scroll surface wider than the viewport. */
+  position: sticky;
+  left: 0;
   margin: 48px 0;
   text-align: center;
   font-family: ${fonts.mono};

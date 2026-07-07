@@ -33,6 +33,8 @@ const Panel = styled.section<{ $expanded: boolean }>`
   flex-direction: column;
   background: ${colors.background};
   border-left: 1px solid ${colors.border};
+  /* Modal: scrolls inside must not chain to the page behind. */
+  overscroll-behavior: contain;
 
   @media (max-width: 700px) {
     width: 100vw;
@@ -145,6 +147,15 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  // Modal scroll lock: nothing behind the panel may scroll while it's open.
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
 
   const ticker = marketStore.getTicker(symbol);
   // The tape is the freshest price source once trades flow; the grid's
