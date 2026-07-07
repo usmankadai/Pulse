@@ -1,0 +1,242 @@
+"use client";
+
+/**
+ * The market grid: subscribes to the store's per-frame change signal via
+ * useSyncExternalStore, sorts the live snapshot, and renders only the rows in
+ * view (hand-rolled fixed-height virtualisation — with "All" selected there
+ * are 2,000+ rows and the DOM holds only the ~30 visible).
+ */
+import { useMemo, useState, useSyncExternalStore } from "react";
+import styled from "styled-components";
+import MarketRow, { GRID_TEMPLATE, ROW_HEIGHT } from "./market-row";
+import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
+import { marketStore } from "@/lib/engine/market-store";
+import { changePercent } from "@/lib/format";
+import { useVirtualRows } from "@/lib/use-virtual-rows";
+import { colors, fonts } from "@/styles/theme";
+
+type SortKey = "price" | "change" | "volume";
+type SortDir = "asc" | "desc";
+type RowLimit = 50 | 200 | "all";
+/**
+ * Sorting raw quote volume across quote currencies is meaningless (37B IDR ≈
+ * $2M would top 1.4B USDT), so the grid defaults to USDT-quoted pairs where
+ * volumes are directly comparable. The header count still tracks every live
+ * symbol.
+ */
+type QuoteFilter = "USDT" | "all";
+
+const OVERSCAN = 6;
+
+const LIMITS: { label: string; value: RowLimit }[] = [
+  { label: "Top 50", value: 50 },
+  { label: "Top 200", value: 200 },
+  { label: "All", value: "all" },
+];
+
+const QUOTES: { label: string; value: QuoteFilter }[] = [
+  { label: "USDT pairs", value: "USDT" },
+  { label: "All pairs", value: "all" },
+];
+
+// Module-level so useSyncExternalStore gets stable function identities.
+const subscribeToStore = (listener: () => void) => marketStore.subscribe(listener);
+const getVersion = () => marketStore.version;
+const getServerVersion = () => 0;
+
+function metric(ticker: MiniTickerUpdate, key: SortKey): number {
+  switch (key) {
+    case "price":
+      return ticker.lastPrice;
+    case "change":
+      return changePercent(ticker);
+    case "volume":
+      return ticker.quoteVolume;
+  }
+}
+
+const Section = styled.section`
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+`;
+
+const Toolbar = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+`;
+
+const Title = styled.span`
+  font-family: ${fonts.mono};
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: ${colors.textSecondary};
+  font-variant-numeric: tabular-nums;
+`;
+
+const Controls = styled.div`
+  display: flex;
+  gap: 20px;
+`;
+
+const LimitGroup = styled.div`
+  display: flex;
+  gap: 6px;
+`;
+
+const LimitButton = styled.button<{ $active: boolean }>`
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid ${(p) => (p.$active ? colors.accent : colors.border)};
+  background: ${(p) => (p.$active ? colors.surface : "transparent")};
+  color: ${(p) => (p.$active ? colors.textPrimary : colors.textSecondary)};
+  cursor: pointer;
+
+  &:hover {
+    color: ${colors.textPrimary};
+  }
+`;
+
+const HeaderRow = styled.div`
+  display: grid;
+  grid-template-columns: ${GRID_TEMPLATE};
+  gap: 12px;
+  padding: 0 16px;
+  height: 32px;
+  align-items: center;
+  border-top: 1px solid ${colors.border};
+  border-bottom: 1px solid ${colors.border};
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: ${colors.textSecondary};
+`;
+
+const HeaderCell = styled.span<{ $right?: boolean }>`
+  text-align: ${(p) => (p.$right ? "right" : "left")};
+`;
+
+const SortButton = styled.button<{ $active: boolean }>`
+  all: unset;
+  cursor: pointer;
+  text-align: right;
+  color: ${(p) => (p.$active ? colors.textPrimary : "inherit")};
+
+  &:hover {
+    color: ${colors.textPrimary};
+  }
+`;
+
+const Viewport = styled.div`
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+`;
+
+const Spacer = styled.div`
+  position: relative;
+`;
+
+const Empty = styled.p`
+  margin: 48px 0;
+  text-align: center;
+  font-family: ${fonts.mono};
+  font-size: 13px;
+  color: ${colors.textDim};
+`;
+
+export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol: string) => void }) {
+  const version = useSyncExternalStore(subscribeToStore, getVersion, getServerVersion);
+  const [sortKey, setSortKey] = useState<SortKey>("volume");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [limit, setLimit] = useState<RowLimit>(50);
+  const [quote, setQuote] = useState<QuoteFilter>("USDT");
+
+  const rows = useMemo(() => {
+    void version; // the store's change signal; its maps mutate in place
+    let all = [...marketStore.getAll().values()];
+    if (quote !== "all") all = all.filter((t) => t.symbol.endsWith(quote));
+    const dir = sortDir === "desc" ? -1 : 1;
+    all.sort((a, b) => dir * (metric(a, sortKey) - metric(b, sortKey)));
+    return limit === "all" ? all : all.slice(0, limit);
+  }, [version, sortKey, sortDir, limit, quote]);
+
+  const handleSort = (key: SortKey) => {
+    if (key === sortKey) {
+      setSortDir(sortDir === "desc" ? "asc" : "desc");
+    } else {
+      setSortKey(key);
+      setSortDir("desc");
+    }
+  };
+
+  const arrow = (key: SortKey) => (key === sortKey ? (sortDir === "desc" ? " ▼" : " ▲") : "");
+
+  const { containerRef, onScroll, start, end, totalHeight } = useVirtualRows(
+    rows.length,
+    ROW_HEIGHT,
+    OVERSCAN,
+  );
+  const visible = rows.slice(start, end);
+
+  return (
+    <Section>
+      <Toolbar>
+        <Title>MARKET · {marketStore.symbolCount.toLocaleString("en-US")} SYMBOLS LIVE</Title>
+        <Controls>
+          <LimitGroup>
+            {QUOTES.map(({ label, value }) => (
+              <LimitButton key={label} $active={quote === value} onClick={() => setQuote(value)}>
+                {label}
+              </LimitButton>
+            ))}
+          </LimitGroup>
+          <LimitGroup>
+            {LIMITS.map(({ label, value }) => (
+              <LimitButton key={label} $active={limit === value} onClick={() => setLimit(value)}>
+                {label}
+              </LimitButton>
+            ))}
+          </LimitGroup>
+        </Controls>
+      </Toolbar>
+      <HeaderRow>
+        <HeaderCell>Symbol</HeaderCell>
+        <SortButton $active={sortKey === "price"} onClick={() => handleSort("price")}>
+          Price{arrow("price")}
+        </SortButton>
+        <SortButton $active={sortKey === "change"} onClick={() => handleSort("change")}>
+          24h %{arrow("change")}
+        </SortButton>
+        <SortButton $active={sortKey === "volume"} onClick={() => handleSort("volume")}>
+          24h Volume{arrow("volume")}
+        </SortButton>
+        <HeaderCell $right>2m Trend</HeaderCell>
+      </HeaderRow>
+      <Viewport ref={containerRef} onScroll={onScroll}>
+        {rows.length === 0 ? (
+          <Empty>waiting for market data…</Empty>
+        ) : (
+          <Spacer style={{ height: totalHeight }}>
+            {visible.map((ticker, i) => (
+              <MarketRow
+                key={ticker.symbol}
+                ticker={ticker}
+                history={marketStore.getPriceHistory(ticker.symbol)}
+                top={(start + i) * ROW_HEIGHT}
+                onSelect={onSelectSymbol}
+              />
+            ))}
+          </Spacer>
+        )}
+      </Viewport>
+    </Section>
+  );
+}

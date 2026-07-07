@@ -1,0 +1,130 @@
+"use client";
+
+/**
+ * Always-visible performance HUD (bottom-right). Samples the engine counters
+ * once per second and reports:
+ * - updates/sec: individual market updates unpacked from WebSocket frames
+ * - renders/sec: rAF batch flushes applied (state commits, ≤ refresh rate)
+ * - fps: requestAnimationFrame ticks counted over the sample window
+ * - heap: JS heap used (Chrome-only performance.memory, "n/a" elsewhere)
+ *
+ * The updates/sec ↔ renders/sec gap is the batching layer, visualized.
+ */
+import { useEffect, useRef, useState } from "react";
+import styled from "styled-components";
+import { engineCounters } from "@/lib/engine/metrics";
+import { colors, fonts } from "@/styles/theme";
+
+interface HudSample {
+  updatesPerSec: number;
+  rendersPerSec: number;
+  fps: number;
+  heapMb: number | null;
+}
+
+interface PerformanceWithMemory extends Performance {
+  memory?: { usedJSHeapSize: number };
+}
+
+function readHeapMb(): number | null {
+  // Cast justified: performance.memory is a non-standard Chrome API missing
+  // from lib.dom types; it is feature-detected before use.
+  const perf = performance as PerformanceWithMemory;
+  return perf.memory ? perf.memory.usedJSHeapSize / (1024 * 1024) : null;
+}
+
+const Panel = styled.aside`
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  min-width: 200px;
+  padding: 10px 14px;
+  background: rgba(10, 11, 13, 0.82);
+  border: 1px solid ${colors.border};
+  border-radius: 6px;
+  backdrop-filter: blur(4px);
+  font-family: ${fonts.mono};
+  font-size: 12px;
+  line-height: 1.8;
+`;
+
+const Row = styled.div`
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+`;
+
+const Label = styled.span`
+  color: ${colors.textSecondary};
+`;
+
+const Value = styled.span`
+  color: ${colors.textPrimary};
+  font-variant-numeric: tabular-nums;
+`;
+
+export default function PerformanceHud() {
+  const [sample, setSample] = useState<HudSample>({
+    updatesPerSec: 0,
+    rendersPerSec: 0,
+    fps: 0,
+    heapMb: null,
+  });
+  const frameTicks = useRef(0);
+
+  useEffect(() => {
+    let rafId = requestAnimationFrame(function loop() {
+      frameTicks.current++;
+      rafId = requestAnimationFrame(loop);
+    });
+
+    let lastUpdates = engineCounters.updatesReceived;
+    let lastFlushes = engineCounters.flushes;
+    let lastTime = performance.now();
+
+    const interval = setInterval(() => {
+      const now = performance.now();
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      const updates = engineCounters.updatesReceived;
+      const flushes = engineCounters.flushes;
+      setSample({
+        updatesPerSec: Math.round((updates - lastUpdates) / dt),
+        rendersPerSec: Math.round((flushes - lastFlushes) / dt),
+        fps: Math.round(frameTicks.current / dt),
+        heapMb: readHeapMb(),
+      });
+      lastUpdates = updates;
+      lastFlushes = flushes;
+      frameTicks.current = 0;
+    }, 1000);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearInterval(interval);
+    };
+  }, []);
+
+  return (
+    <Panel>
+      <Row>
+        <Label>updates/sec</Label>
+        <Value>{sample.updatesPerSec.toLocaleString("en-US")}</Value>
+      </Row>
+      <Row>
+        <Label>renders/sec</Label>
+        <Value>{sample.rendersPerSec.toLocaleString("en-US")}</Value>
+      </Row>
+      <Row>
+        <Label>fps</Label>
+        <Value>{sample.fps}</Value>
+      </Row>
+      <Row>
+        <Label>heap</Label>
+        <Value>{sample.heapMb === null ? "n/a" : `${sample.heapMb.toFixed(1)} MB`}</Value>
+      </Row>
+    </Panel>
+  );
+}

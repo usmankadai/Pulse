@@ -13,6 +13,7 @@ export const colors = {
   accent: "#4f8cff",
   up: "#2ebd85",
   down: "#f6465d",
+  warn: "#f0b90b",
 };
 
 export const fonts = {
