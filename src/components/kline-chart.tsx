@@ -103,11 +103,30 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
   });
   const [hover, setHover] = useState<Hover | null>(null);
   const [, setResizeTick] = useState(0);
-  const drag = useRef<{ pointerId: number; lastX: number } | null>(null);
+  const drag = useRef<{
+    pointerId: number;
+    lastX: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+    type: string;
+  } | null>(null);
   // Touch pinch-zoom: all active pointers, and the finger distance from the
   // previous move so each event applies an incremental zoom factor.
   const activePointers = useRef(new Map<number, { x: number; y: number }>());
   const pinchDistance = useRef<number | null>(null);
+  // Touch has no hover, so inspection gets its own gestures: long-press
+  // summons the crosshair (then scrubbing moves it instead of panning),
+  // and a quick tap peeks at a candle.
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inspecting = useRef(false);
+
+  const cancelLongPress = () => {
+    if (longPressTimer.current !== null) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
   const viewRef = useRef(view);
   const scrollRemainder = useRef(0); // fractional candles from horizontal scroll
   // A trackpad swipe is never perfectly horizontal: individual wheel events
@@ -190,8 +209,10 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (activePointers.current.size === 2) {
-      // Second finger down: this is a pinch, not a pan.
+      // Second finger down: this is a pinch, not a pan or an inspect.
       pinchDistance.current = pinchGap();
+      cancelLongPress();
+      inspecting.current = false;
       drag.current = null;
       setHover(null);
       return;
@@ -202,8 +223,31 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
       // A pointer can vanish between event and capture (pen lift, synthetic
       // events); the drag still works, it just loses outside-canvas tracking.
     }
-    drag.current = { pointerId: event.pointerId, lastX: event.clientX };
-    setHover(null);
+    drag.current = {
+      pointerId: event.pointerId,
+      lastX: event.clientX,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      type: event.pointerType,
+    };
+    if (event.pointerType === "touch") {
+      // Hold still ~300ms => crosshair at the finger; moving first => pan.
+      const rect = event.currentTarget.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const pointerId = event.pointerId;
+      longPressTimer.current = setTimeout(() => {
+        longPressTimer.current = null;
+        if (drag.current?.pointerId === pointerId && !drag.current.moved) {
+          inspecting.current = true;
+          drag.current = null;
+          setHover({ x, y });
+        }
+      }, 300);
+    } else {
+      setHover(null); // mouse: pressing starts a drag, hide the crosshair
+    }
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -224,8 +268,24 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
       return;
     }
 
+    // Long-press active: the finger scrubs the crosshair, not the chart.
+    if (inspecting.current && activePointers.current.has(event.pointerId)) {
+      setHover({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+      return;
+    }
+
     const active = drag.current;
     if (active && active.pointerId === event.pointerId) {
+      if (!active.moved) {
+        const distance = Math.hypot(event.clientX - active.startX, event.clientY - active.startY);
+        if (distance > 8) {
+          active.moved = true; // committed to a pan
+          cancelLongPress();
+          if (active.type === "touch") setHover(null);
+        } else if (active.type === "touch") {
+          return; // finger resting within slop: not a pan yet, maybe a press
+        }
+      }
       const klines = feed.klines.toArray();
       const { count } = resolveWindow(klines, view);
       const slotWidth = (rect.width - AXIS_WIDTH) / count;
@@ -240,8 +300,19 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
   };
 
   const onPointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    cancelLongPress();
     activePointers.current.delete(event.pointerId);
     if (activePointers.current.size < 2) pinchDistance.current = null;
+
+    if (inspecting.current) {
+      // Crosshair stays after the finger lifts; next pan or tap replaces it.
+      inspecting.current = false;
+    } else if (drag.current?.pointerId === event.pointerId && drag.current.type === "touch" && !drag.current.moved) {
+      // Quick tap: peek at the candle under the finger.
+      const rect = event.currentTarget.getBoundingClientRect();
+      setHover({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+    }
+
     if (drag.current?.pointerId === event.pointerId) {
       event.currentTarget.releasePointerCapture(event.pointerId);
       drag.current = null;
@@ -528,7 +599,9 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
-        onPointerLeave={() => setHover(null)}
+        // Touch pointers "leave" the moment the finger lifts, which would
+        // instantly erase the tap/long-press crosshair we just showed.
+        onPointerLeave={(e) => e.pointerType !== "touch" && setHover(null)}
       />
       {empty && <Note>waiting for candles…</Note>}
       {view.anchorOpenTime !== null && (

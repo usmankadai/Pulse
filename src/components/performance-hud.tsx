@@ -17,6 +17,8 @@ import { colors, fonts } from "@/styles/theme";
 
 interface HudSample {
   updatesPerSec: number;
+  /** Highest one-second updates/sec this session — the CV-harvest number. */
+  peakUpdatesPerSec: number;
   rendersPerSec: number;
   fps: number;
   heapMb: number | null;
@@ -75,6 +77,7 @@ const Value = styled.span`
 export default function PerformanceHud() {
   const [sample, setSample] = useState<HudSample>({
     updatesPerSec: 0,
+    peakUpdatesPerSec: 0,
     rendersPerSec: 0,
     fps: 0,
     heapMb: null,
@@ -98,12 +101,14 @@ export default function PerformanceHud() {
 
       const updates = engineCounters.updatesReceived;
       const flushes = engineCounters.flushes;
-      setSample({
-        updatesPerSec: Math.round((updates - lastUpdates) / dt),
+      const updatesPerSec = Math.round((updates - lastUpdates) / dt);
+      setSample((prev) => ({
+        updatesPerSec,
+        peakUpdatesPerSec: Math.max(prev.peakUpdatesPerSec, updatesPerSec),
         rendersPerSec: Math.round((flushes - lastFlushes) / dt),
         fps: Math.round(frameTicks.current / dt),
         heapMb: readHeapMb(),
-      });
+      }));
       lastUpdates = updates;
       lastFlushes = flushes;
       frameTicks.current = 0;
@@ -120,6 +125,10 @@ export default function PerformanceHud() {
       <Row>
         <Label>updates/sec</Label>
         <Value>{sample.updatesPerSec.toLocaleString("en-US")}</Value>
+      </Row>
+      <Row>
+        <Label>peak</Label>
+        <Value>{sample.peakUpdatesPerSec.toLocaleString("en-US")}</Value>
       </Row>
       <Row>
         <Label>renders/sec</Label>
