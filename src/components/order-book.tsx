@@ -19,6 +19,12 @@ const Wrap = styled.div`
   min-height: 0;
   flex: 1;
   border-right: 1px solid ${colors.border};
+
+  /* Stacked under the chart on phones (see pair-detail Body). */
+  @media (max-width: 700px) {
+    border-right: none;
+    border-bottom: 1px solid ${colors.border};
+  }
 `;
 
 const Head = styled.div`

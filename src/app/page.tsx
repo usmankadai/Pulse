@@ -33,6 +33,10 @@ const Brand = styled.span`
 const Sub = styled.span`
   color: ${colors.textDim};
   font-size: 12px;
+
+  @media (max-width: 600px) {
+    display: none;
+  }
 `;
 
 const StatusSlot = styled.span`

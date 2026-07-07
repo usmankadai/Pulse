@@ -33,6 +33,10 @@ const Panel = styled.section<{ $expanded: boolean }>`
   flex-direction: column;
   background: ${colors.background};
   border-left: 1px solid ${colors.border};
+
+  @media (max-width: 700px) {
+    width: 100vw;
+  }
 `;
 
 /** Compact: fixed-height chart, book/tape take the rest. Full chart: inverted. */
@@ -50,6 +54,11 @@ const Head = styled.header`
   border-bottom: 1px solid ${colors.border};
   font-family: ${fonts.mono};
   font-variant-numeric: tabular-nums;
+
+  @media (max-width: 600px) {
+    gap: 10px;
+    padding: 10px 12px;
+  }
 `;
 
 const Symbol = styled.h2`
@@ -85,6 +94,11 @@ const Body = styled.div<{ $expanded: boolean }>`
   flex: ${(p) => (p.$expanded ? "0 0 280px" : "1 1 auto")};
   min-height: 0;
   display: flex;
+
+  /* Book and tape side by side don't fit a phone; stack them. */
+  @media (max-width: 700px) {
+    flex-direction: column;
+  }
 `;
 
 const ExpandButton = styled.button`

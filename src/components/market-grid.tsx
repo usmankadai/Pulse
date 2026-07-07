@@ -8,7 +8,7 @@
  */
 import { useMemo, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
-import MarketRow, { GRID_TEMPLATE, ROW_HEIGHT } from "./market-row";
+import MarketRow, { gridColumns, ROW_HEIGHT } from "./market-row";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
 import { marketStore } from "@/lib/engine/market-store";
 import { changePercent } from "@/lib/format";
@@ -66,6 +66,8 @@ const Toolbar = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 10px 16px;
 `;
 
@@ -103,9 +105,7 @@ const LimitButton = styled.button<{ $active: boolean }>`
 `;
 
 const HeaderRow = styled.div`
-  display: grid;
-  grid-template-columns: ${GRID_TEMPLATE};
-  gap: 12px;
+  ${gridColumns};
   padding: 0 16px;
   height: 32px;
   align-items: center;

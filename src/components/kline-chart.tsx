@@ -104,6 +104,10 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
   const [hover, setHover] = useState<Hover | null>(null);
   const [, setResizeTick] = useState(0);
   const drag = useRef<{ pointerId: number; lastX: number } | null>(null);
+  // Touch pinch-zoom: all active pointers, and the finger distance from the
+  // previous move so each event applies an incremental zoom factor.
+  const activePointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchDistance = useRef<number | null>(null);
   const viewRef = useRef(view);
   const scrollRemainder = useRef(0); // fractional candles from horizontal scroll
   // A trackpad swipe is never perfectly horizontal: individual wheel events
@@ -178,7 +182,20 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
     return () => observer.disconnect();
   }, []);
 
+  const pinchGap = () => {
+    const [a, b] = [...activePointers.current.values()];
+    return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+  };
+
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (activePointers.current.size === 2) {
+      // Second finger down: this is a pinch, not a pan.
+      pinchDistance.current = pinchGap();
+      drag.current = null;
+      setHover(null);
+      return;
+    }
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -192,6 +209,21 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = event.currentTarget;
     const rect = canvas.getBoundingClientRect();
+
+    if (activePointers.current.has(event.pointerId)) {
+      activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+
+    if (pinchDistance.current !== null && activePointers.current.size >= 2) {
+      const gap = pinchGap();
+      const factor = pinchDistance.current / gap; // fingers spreading => factor < 1 => zoom in
+      pinchDistance.current = gap;
+      const [a, b] = [...activePointers.current.values()];
+      const midFraction = ((a.x + b.x) / 2 - rect.left) / (rect.width - AXIS_WIDTH);
+      setView((v) => zoomView(feed.klines.toArray(), v, midFraction, factor));
+      return;
+    }
+
     const active = drag.current;
     if (active && active.pointerId === event.pointerId) {
       const klines = feed.klines.toArray();
@@ -208,6 +240,8 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
   };
 
   const onPointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointers.current.delete(event.pointerId);
+    if (activePointers.current.size < 2) pinchDistance.current = null;
     if (drag.current?.pointerId === event.pointerId) {
       event.currentTarget.releasePointerCapture(event.pointerId);
       drag.current = null;

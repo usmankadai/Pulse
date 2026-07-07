@@ -7,7 +7,7 @@
  * not a styled-components prop, which would mint a CSS class per row move.
  */
 import { memo, useEffect, useRef, useState } from "react";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import Sparkline from "./sparkline";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
 import type { RingBuffer } from "@/lib/engine/ring-buffer";
@@ -15,8 +15,35 @@ import { changePercent, formatPrice, formatVolume } from "@/lib/format";
 import { colors, fonts } from "@/styles/theme";
 
 export const ROW_HEIGHT = 36;
-/** Shared by header and rows so columns always align. */
-export const GRID_TEMPLATE = "minmax(130px, 1.1fr) 1fr 110px 130px 130px";
+
+/**
+ * Column layout shared by header and rows so they always align. Narrow
+ * screens shed the lowest-value columns: first the sparkline, then volume,
+ * leaving symbol / price / 24h% on a phone.
+ */
+export const gridColumns = css`
+  display: grid;
+  grid-template-columns: minmax(130px, 1.1fr) 1fr 110px 130px 130px;
+  gap: 12px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(110px, 1fr) 1fr 90px 110px;
+
+    & > :nth-child(5) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 600px) {
+    grid-template-columns: minmax(90px, 1fr) 1fr 80px;
+    gap: 8px;
+
+    & > :nth-child(4),
+    & > :nth-child(5) {
+      display: none;
+    }
+  }
+`;
 
 const FLASH_MS = 350;
 
@@ -27,10 +54,8 @@ const Row = styled.div<{ $flash: Flash }>`
   left: 0;
   right: 0;
   height: ${ROW_HEIGHT}px;
-  display: grid;
-  grid-template-columns: ${GRID_TEMPLATE};
+  ${gridColumns};
   align-items: center;
-  gap: 12px;
   padding: 0 16px;
   border-bottom: 1px solid rgba(31, 36, 48, 0.6);
   font-family: ${fonts.mono};

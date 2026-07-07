@@ -47,6 +47,14 @@ const Panel = styled.aside`
   font-family: ${fonts.mono};
   font-size: 12px;
   line-height: 1.8;
+
+  @media (max-width: 600px) {
+    right: 8px;
+    bottom: 8px;
+    min-width: 150px;
+    padding: 6px 10px;
+    font-size: 10px;
+  }
 `;
 
 const Row = styled.div`

@@ -42,7 +42,7 @@ The metric this app displays and that I will quote is "market updates/sec" (indi
 - No auth, no user accounts, no database, no backend API routes for data
 - No trading or order placement of any kind
 - No historical data beyond what the streams provide in-session, with one deliberate exception: a single public REST call (`GET /api/v3/klines`, max 1,000 candles per request) seeds the pair-detail chart with ~16h of 1m candles when it opens (snapshot + stream, the standard charting pattern). No pagination, no other historical data, no backfill infrastructure.
-- No mobile-responsive work; desktop excellence only
+- Desktop excellence first. A lightweight responsive pass keeps the app presentable and usable on phones (column-pruned grid, stacked detail panel, touch pan/pinch on the chart); no further mobile-specific work beyond that.
 - No state management library (no Redux/Zustand); the WebSocket manager + subscriptions + rAF batching IS the state management solution, deliberately
 
 ## Working style I want from you
