@@ -19,8 +19,10 @@ export const ROW_HEIGHT = 36;
 /**
  * Below this width the grid scrolls horizontally instead of shrinking
  * columns; all five columns stay at full size on any screen.
+ * Must equal the columns' true minimum, or rows overflow the header's box:
+ * 130 + 120 + 110 + 130 + 130 (columns) + 4×12 (gaps) + 2×16 (padding).
  */
-export const GRID_MIN_WIDTH = 640;
+export const GRID_MIN_WIDTH = 700;
 
 /**
  * Column layout shared by header and rows so they always align. Flexbox with

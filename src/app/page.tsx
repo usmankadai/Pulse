@@ -8,12 +8,24 @@ import PairDetail from "@/components/pair-detail";
 import PerformanceHud from "@/components/performance-hud";
 import { marketStore } from "@/lib/engine/market-store";
 import { useConnectionState } from "@/lib/use-connection-state";
-import { colors, fonts } from "@/styles/theme";
+import { colors, fonts, layout } from "@/styles/theme";
 
+/**
+ * Full-bleed up to 1440px, then centered with a frame border: ultra-wide
+ * monitors would otherwise stretch the price column into acres of dead
+ * space between symbol and value.
+ */
 const Shell = styled.div`
   height: 100vh;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: ${layout.maxAppWidth};
+  margin-inline: auto;
+
+  @media (min-width: ${layout.maxAppWidth}) {
+    border-inline: 1px solid ${colors.border};
+  }
 `;
 
 const TopBar = styled.header`

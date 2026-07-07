@@ -20,3 +20,10 @@ export const fonts = {
   sans: "var(--font-geist-sans), system-ui, sans-serif",
   mono: "var(--font-geist-mono), ui-monospace, monospace",
 };
+
+export const layout = {
+  /* The app frame: full-bleed below this, centered above it. The detail
+     panel aligns to the same frame so overlays track the app, not the
+     window (full-chart mode deliberately escapes to the whole window). */
+  maxAppWidth: "1440px",
+};

@@ -15,13 +15,26 @@ import TradeTape from "./trade-tape";
 import { marketStore } from "@/lib/engine/market-store";
 import { PairFeed } from "@/lib/engine/pair-feed";
 import { changePercent, formatPrice } from "@/lib/format";
-import { colors, fonts } from "@/styles/theme";
+import { colors, fonts, layout } from "@/styles/theme";
 
 const Backdrop = styled.div`
   position: fixed;
   inset: 0;
   z-index: 500;
   background: rgba(0, 0, 0, 0.4);
+`;
+
+/**
+ * Fixed overlays position against the window, not the app frame — this
+ * re-centers the same frame inside the backdrop so the compact panel slides
+ * to the app's edge, not the monitor's. Full-chart mode escapes the frame
+ * on purpose: "full" means the whole window.
+ */
+const Align = styled.div<{ $expanded: boolean }>`
+  height: 100%;
+  width: 100%;
+  max-width: ${(p) => (p.$expanded ? "none" : layout.maxAppWidth)};
+  margin-inline: auto;
   display: flex;
   justify-content: flex-end;
 `;
@@ -163,9 +176,16 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
   const lastPrice = feed.trades.last()?.price ?? ticker?.lastPrice;
   const change = ticker ? changePercent(ticker) : 0;
 
+  // Close on clicks that land on the dimmed area itself — either outside the
+  // frame (Backdrop) or inside it beside the panel (Align).
+  const closeOnSelfClick = (e: React.MouseEvent) => {
+    if (e.target === e.currentTarget) onClose();
+  };
+
   return (
-    <Backdrop onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <Panel $expanded={expanded} aria-label={`${symbol} detail`}>
+    <Backdrop onClick={closeOnSelfClick}>
+      <Align $expanded={expanded} onClick={closeOnSelfClick}>
+        <Panel $expanded={expanded} aria-label={`${symbol} detail`}>
         <Head>
           <Symbol>{symbol}</Symbol>
           <Price>{lastPrice === undefined ? "—" : formatPrice(lastPrice)}</Price>
@@ -188,7 +208,8 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
           <OrderBook depth={feed.depth} />
           <TradeTape feed={feed} />
         </Body>
-      </Panel>
+        </Panel>
+      </Align>
     </Backdrop>
   );
 }
