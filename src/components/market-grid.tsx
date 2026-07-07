@@ -8,7 +8,7 @@
  */
 import { useMemo, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
-import MarketRow, { gridColumns, ROW_HEIGHT } from "./market-row";
+import MarketRow, { GRID_MIN_WIDTH, gridColumns, ROW_HEIGHT } from "./market-row";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
 import { marketStore } from "@/lib/engine/market-store";
 import { changePercent } from "@/lib/format";
@@ -104,8 +104,23 @@ const LimitButton = styled.button<{ $active: boolean }>`
   }
 `;
 
+/**
+ * Owns horizontal panning on narrow screens: header and viewport share a
+ * minimum width, so they overflow (and scroll) together and columns never
+ * misalign. On desktop nothing overflows and this is inert.
+ */
+const HScroll = styled.div`
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: auto;
+`;
+
 const HeaderRow = styled.div`
   ${gridColumns};
+  min-width: ${GRID_MIN_WIDTH}px;
+  flex-shrink: 0;
   padding: 0 16px;
   height: 32px;
   align-items: center;
@@ -136,6 +151,7 @@ const SortButton = styled.button<{ $active: boolean }>`
 const Viewport = styled.div`
   flex: 1;
   min-height: 0;
+  min-width: ${GRID_MIN_WIDTH}px;
   overflow-y: auto;
   position: relative;
 `;
@@ -207,36 +223,38 @@ export default function MarketGrid({ onSelectSymbol }: { onSelectSymbol: (symbol
           </LimitGroup>
         </Controls>
       </Toolbar>
-      <HeaderRow>
-        <HeaderCell>Symbol</HeaderCell>
-        <SortButton $active={sortKey === "price"} onClick={() => handleSort("price")}>
-          Price{arrow("price")}
-        </SortButton>
-        <SortButton $active={sortKey === "change"} onClick={() => handleSort("change")}>
-          24h %{arrow("change")}
-        </SortButton>
-        <SortButton $active={sortKey === "volume"} onClick={() => handleSort("volume")}>
-          24h Volume{arrow("volume")}
-        </SortButton>
-        <HeaderCell $right>2m Trend</HeaderCell>
-      </HeaderRow>
-      <Viewport ref={containerRef} onScroll={onScroll}>
-        {rows.length === 0 ? (
-          <Empty>waiting for market data…</Empty>
-        ) : (
-          <Spacer style={{ height: totalHeight }}>
-            {visible.map((ticker, i) => (
-              <MarketRow
-                key={ticker.symbol}
-                ticker={ticker}
-                history={marketStore.getPriceHistory(ticker.symbol)}
-                top={(start + i) * ROW_HEIGHT}
-                onSelect={onSelectSymbol}
-              />
-            ))}
-          </Spacer>
-        )}
-      </Viewport>
+      <HScroll>
+        <HeaderRow>
+          <HeaderCell>Symbol</HeaderCell>
+          <SortButton $active={sortKey === "price"} onClick={() => handleSort("price")}>
+            Price{arrow("price")}
+          </SortButton>
+          <SortButton $active={sortKey === "change"} onClick={() => handleSort("change")}>
+            24h %{arrow("change")}
+          </SortButton>
+          <SortButton $active={sortKey === "volume"} onClick={() => handleSort("volume")}>
+            24h Volume{arrow("volume")}
+          </SortButton>
+          <HeaderCell $right>2m Trend</HeaderCell>
+        </HeaderRow>
+        <Viewport ref={containerRef} onScroll={onScroll}>
+          {rows.length === 0 ? (
+            <Empty>waiting for market data…</Empty>
+          ) : (
+            <Spacer style={{ height: totalHeight }}>
+              {visible.map((ticker, i) => (
+                <MarketRow
+                  key={ticker.symbol}
+                  ticker={ticker}
+                  history={marketStore.getPriceHistory(ticker.symbol)}
+                  top={(start + i) * ROW_HEIGHT}
+                  onSelect={onSelectSymbol}
+                />
+              ))}
+            </Spacer>
+          )}
+        </Viewport>
+      </HScroll>
     </Section>
   );
 }

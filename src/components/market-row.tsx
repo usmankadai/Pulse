@@ -17,30 +17,52 @@ import { colors, fonts } from "@/styles/theme";
 export const ROW_HEIGHT = 36;
 
 /**
- * Column layout shared by header and rows so they always align. Narrow
- * screens shed the lowest-value columns: first the sparkline, then volume,
- * leaving symbol / price / 24h% on a phone.
+ * Below this width the grid scrolls horizontally instead of shrinking
+ * columns; all five columns stay at full size on any screen.
+ */
+export const GRID_MIN_WIDTH = 640;
+
+/**
+ * Column layout shared by header and rows so they always align. Flexbox with
+ * fixed column widths, not CSS grid: on narrow screens the surface pans
+ * sideways (see market-grid's HScroll) and the symbol column pins to the
+ * left edge — and a sticky grid item is confined to its own track, while a
+ * sticky flex item can stick across the whole row.
  */
 export const gridColumns = css`
-  display: grid;
-  grid-template-columns: minmax(130px, 1.1fr) 1fr 110px 130px 130px;
+  display: flex;
+  align-items: center;
   gap: 12px;
 
-  @media (max-width: 900px) {
-    grid-template-columns: minmax(110px, 1fr) 1fr 90px 110px;
-
-    & > :nth-child(5) {
-      display: none;
-    }
+  & > :nth-child(1) {
+    flex: 0 0 130px;
+  }
+  & > :nth-child(2) {
+    flex: 1 1 120px;
+    min-width: 120px;
+  }
+  & > :nth-child(3) {
+    flex: 0 0 110px;
+  }
+  & > :nth-child(4) {
+    flex: 0 0 130px;
+  }
+  & > :nth-child(5) {
+    flex: 0 0 130px;
   }
 
-  @media (max-width: 600px) {
-    grid-template-columns: minmax(90px, 1fr) 1fr 80px;
-    gap: 8px;
-
-    & > :nth-child(4),
-    & > :nth-child(5) {
-      display: none;
+  @media (max-width: 700px) {
+    & > :first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      margin-left: -16px;
+      padding-left: 16px;
+      background: ${colors.background};
+      box-shadow: 12px 0 12px -6px rgba(10, 11, 13, 0.9);
     }
   }
 `;

@@ -14,7 +14,6 @@ const Canvas = styled.canvas`
   display: block;
   width: 100%;
   height: 22px;
-  justify-self: end;
 `;
 
 const V_PAD = 3; // keep the stroke inside the canvas at min/max
