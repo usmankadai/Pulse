@@ -6,6 +6,7 @@ import ConnectionStatus from "@/components/connection-status";
 import MarketGrid from "@/components/market-grid";
 import PairDetail from "@/components/pair-detail";
 import PerformanceHud from "@/components/performance-hud";
+import PortfolioPanel from "@/components/portfolio-panel";
 import { marketStore } from "@/lib/engine/market-store";
 import { useConnectionState } from "@/lib/use-connection-state";
 import { colors, fonts, layout } from "@/styles/theme";
@@ -84,6 +85,25 @@ const SearchInput = styled.input`
   }
 `;
 
+const PortfolioButton = styled.button`
+  align-self: center;
+  font-family: ${fonts.mono};
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid ${colors.border};
+  background: transparent;
+  color: ${colors.textSecondary};
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    color: ${colors.textPrimary};
+    border-color: ${colors.accent};
+  }
+`;
+
 const StatusSlot = styled.span`
   align-self: center;
 `;
@@ -117,6 +137,7 @@ const DataArea = styled.div<{ $degraded: boolean }>`
 
 export default function Home() {
   const [selected, setSelected] = useState<string | null>(null);
+  const [portfolioOpen, setPortfolioOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
   const handleSelect = useCallback((symbol: string) => setSelected(symbol), []);
@@ -159,6 +180,9 @@ export default function Home() {
           aria-label="Search symbols"
           spellCheck={false}
         />
+        <PortfolioButton onClick={() => setPortfolioOpen(true)} aria-label="Open portfolio">
+          ◑ Portfolio
+        </PortfolioButton>
         <StatusSlot>
           <ConnectionStatus state={connection} />
         </StatusSlot>
@@ -177,6 +201,9 @@ export default function Home() {
         <MarketGrid onSelectSymbol={handleSelect} query={query} />
         {/* Keyed by symbol: switching pairs remounts with a fresh PairFeed. */}
         {selected !== null && <PairDetail key={selected} symbol={selected} onClose={handleClose} />}
+        {/* Inside DataArea so degraded states dim it too: portfolio values are
+            derived from the same prices and must not look fresh when stale. */}
+        {portfolioOpen && <PortfolioPanel onClose={() => setPortfolioOpen(false)} />}
       </DataArea>
       <PerformanceHud />
     </Shell>

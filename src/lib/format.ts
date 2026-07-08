@@ -28,6 +28,31 @@ export function formatVolume(volume: number): string {
   return volumeCompact.format(volume);
 }
 
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** USDT valuations in the portfolio panel; USDT ≈ USD for display. */
+export function formatUsd(value: number): string {
+  return usd.format(value);
+}
+
+const usdSigned = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  signDisplay: "always",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Signed USDT delta (P&L, 24h change) — always shows + or −. */
+export function formatUsdSigned(value: number): string {
+  return usdSigned.format(value);
+}
+
 export function changePercent(ticker: MiniTickerUpdate): number {
   if (ticker.openPrice === 0) return 0;
   return ((ticker.lastPrice - ticker.openPrice) / ticker.openPrice) * 100;
