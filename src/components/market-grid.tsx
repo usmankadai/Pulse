@@ -281,7 +281,6 @@ export default function MarketGrid({ onSelectSymbol, query, onRequestAdd }: Mark
             24h Volume{arrow("volume")}
           </SortButton>
           <HeaderCell $right>2m Trend</HeaderCell>
-          <HeaderCell aria-hidden />
         </HeaderRow>
         {rows.length === 0 ? (
           <Empty>

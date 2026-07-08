@@ -18,11 +18,11 @@ export const ROW_HEIGHT = 36;
 
 /**
  * Below this width the grid scrolls horizontally instead of shrinking
- * columns; all six columns stay at full size on any screen.
+ * columns; all five columns stay at full size on any screen.
  * Must equal the columns' true minimum, or rows overflow the header's box:
- * 130 + 120 + 110 + 130 + 130 + 40 (columns) + 5×12 (gaps) + 2×16 (padding).
+ * 156 + 120 + 110 + 130 + 130 (columns) + 4×12 (gaps) + 2×16 (padding).
  */
-export const GRID_MIN_WIDTH = 752;
+export const GRID_MIN_WIDTH = 726;
 
 /**
  * Column layout shared by header and rows so they always align. Flexbox with
@@ -36,8 +36,11 @@ export const gridColumns = css`
   align-items: center;
   gap: 12px;
 
+  /* Column 1 is wider than the others: it carries the portfolio toggle
+     before the symbol text (watchlist convention — and on mobile the pinned
+     symbol cell is the only always-reachable place for it). */
   & > :nth-child(1) {
-    flex: 0 0 130px;
+    flex: 0 0 156px;
   }
   & > :nth-child(2) {
     flex: 1 1 120px;
@@ -51,11 +54,6 @@ export const gridColumns = css`
   }
   & > :nth-child(5) {
     flex: 0 0 130px;
-  }
-  & > :nth-child(6) {
-    flex: 0 0 40px;
-    display: flex;
-    justify-content: flex-end;
   }
 
   @media (max-width: 700px) {
@@ -123,8 +121,13 @@ const Row = styled.div<{ $flash: Flash }>`
 `;
 
 const SymbolCell = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: ${colors.textPrimary};
   font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
 `;
 
 const NumCell = styled.span`
@@ -137,20 +140,23 @@ const ChangeCell = styled(NumCell)<{ $dir: -1 | 0 | 1 }>`
 `;
 
 /**
- * Add/remove-from-portfolio toggle. Recedes to a faint + until the row is
- * hovered (or always visible on touch, which has no hover), and turns solid
- * green with a check once the asset is held.
+ * Add/remove-from-portfolio toggle, leading the symbol cell (watchlist
+ * convention, like Binance's star). Recedes to invisible until the row is
+ * hovered (always visible on touch, which has no hover) but always occupies
+ * its slot, so symbol text stays aligned column-wide. Turns green with a
+ * check once the asset is held.
  */
 const HoldButton = styled.button<{ $held: boolean }>`
   all: unset;
   cursor: pointer;
-  width: 22px;
-  height: 22px;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1;
   border: 1px solid ${(p) => (p.$held ? colors.up : colors.border)};
   color: ${(p) => (p.$held ? colors.up : colors.textDim)};
@@ -169,6 +175,11 @@ const HoldButton = styled.button<{ $held: boolean }>`
   @media (hover: none) {
     opacity: 1; /* touch: no hover, so always show it */
   }
+`;
+
+/** Keeps symbol text aligned on rows whose quote couldn't be resolved. */
+const HoldSpacer = styled.span`
+  flex: 0 0 20px;
 `;
 
 interface MarketRowProps {
@@ -199,16 +210,8 @@ function MarketRowInner({ ticker, history, top, onSelect, holdable, held, onTogg
   const change = changePercent(ticker);
   return (
     <Row style={{ top }} $flash={flash} onClick={() => onSelect(ticker.symbol)}>
-      <SymbolCell>{ticker.symbol}</SymbolCell>
-      <NumCell>{formatPrice(ticker.lastPrice)}</NumCell>
-      <ChangeCell $dir={change > 0 ? 1 : change < 0 ? -1 : 0}>
-        {change > 0 ? "+" : ""}
-        {change.toFixed(2)}%
-      </ChangeCell>
-      <NumCell>{formatVolume(ticker.quoteVolume)}</NumCell>
-      <Sparkline history={history} />
-      <span>
-        {holdable && (
+      <SymbolCell>
+        {holdable ? (
           <HoldButton
             $held={held}
             onClick={(event) => {
@@ -222,8 +225,18 @@ function MarketRowInner({ ticker, history, top, onSelect, holdable, held, onTogg
           >
             {held ? "✓" : "+"}
           </HoldButton>
+        ) : (
+          <HoldSpacer aria-hidden />
         )}
-      </span>
+        {ticker.symbol}
+      </SymbolCell>
+      <NumCell>{formatPrice(ticker.lastPrice)}</NumCell>
+      <ChangeCell $dir={change > 0 ? 1 : change < 0 ? -1 : 0}>
+        {change > 0 ? "+" : ""}
+        {change.toFixed(2)}%
+      </ChangeCell>
+      <NumCell>{formatVolume(ticker.quoteVolume)}</NumCell>
+      <Sparkline history={history} />
     </Row>
   );
 }
