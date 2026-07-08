@@ -182,11 +182,16 @@ interface MarketGridProps {
   onSelectSymbol: (symbol: string) => void;
   /** Global symbol search, owned by the top bar (it overrides local filters). */
   query: string;
-  /** A row's + was pressed: the page opens the portfolio panel to size it. */
-  onRequestAdd: (asset: string) => void;
+  /**
+   * A row's portfolio toggle was pressed: the page opens the portfolio panel
+   * for that asset — to size it if new, to review/remove it if already held.
+   * The grid never mutates the book itself; the panel is the single place
+   * holdings are edited.
+   */
+  onRequestPortfolio: (asset: string) => void;
 }
 
-export default function MarketGrid({ onSelectSymbol, query, onRequestAdd }: MarketGridProps) {
+export default function MarketGrid({ onSelectSymbol, query, onRequestPortfolio }: MarketGridProps) {
   const version = useSyncExternalStore(subscribeToStore, getVersion, getServerVersion);
   // Held marks re-render when the book changes (has() reads below are live).
   useSyncExternalStore(subscribeToPortfolio, getPortfolioVersion, getServerVersion);
@@ -201,15 +206,12 @@ export default function MarketGrid({ onSelectSymbol, query, onRequestAdd }: Mark
   }, []);
 
   const handleToggleHold = useCallback(
-    (symbol: string, held: boolean) => {
+    (symbol: string) => {
       const asset = baseAsset(symbol);
       if (asset === null) return;
-      // Removing is one click; adding routes through the panel because a +
-      // can't know how much you hold — nothing is stored until a size is set.
-      if (held) portfolioStore.removeHolding(asset);
-      else onRequestAdd(asset);
+      onRequestPortfolio(asset);
     },
-    [onRequestAdd],
+    [onRequestPortfolio],
   );
 
   const rows = useMemo(() => {

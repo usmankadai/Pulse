@@ -167,9 +167,11 @@ const HoldButton = styled.button<{ $held: boolean }>`
     opacity: 1;
   }
 
+  /* Both states navigate to the panel (nothing destructive happens here),
+     so hover is the neutral "open" accent, never a delete red. */
   &:hover {
-    color: ${(p) => (p.$held ? colors.down : colors.textPrimary)};
-    border-color: ${(p) => (p.$held ? colors.down : colors.accent)};
+    color: ${colors.textPrimary};
+    border-color: ${colors.accent};
   }
 
   @media (hover: none) {
@@ -191,7 +193,7 @@ interface MarketRowProps {
   holdable: boolean;
   /** Whether the base asset is currently in the portfolio. */
   held: boolean;
-  onToggleHold: (symbol: string, held: boolean) => void;
+  onToggleHold: (symbol: string) => void;
 }
 
 function MarketRowInner({ ticker, history, top, onSelect, holdable, held, onToggleHold }: MarketRowProps) {
@@ -216,12 +218,14 @@ function MarketRowInner({ ticker, history, top, onSelect, holdable, held, onTogg
             $held={held}
             onClick={(event) => {
               event.stopPropagation(); // the row click opens the pair detail
-              onToggleHold(ticker.symbol, held);
+              onToggleHold(ticker.symbol);
             }}
             aria-label={
-              held ? `Remove ${ticker.symbol} from portfolio` : `Add ${ticker.symbol} to portfolio`
+              held
+                ? `${ticker.symbol} is in the portfolio — open to edit`
+                : `Add ${ticker.symbol} to portfolio`
             }
-            title={held ? "in portfolio — remove" : "add to portfolio"}
+            title={held ? "in portfolio — open to edit" : "add to portfolio"}
           >
             {held ? "✓" : "+"}
           </HoldButton>

@@ -390,7 +390,11 @@ const EmptyState = styled.div`
 
 interface PortfolioPanelProps {
   onClose: () => void;
-  /** Asset queued from a grid row's +: opens edit mode with it pre-filled. */
+  /**
+   * Asset queued from a grid row's toggle. New asset: edit mode with the add
+   * row pre-filled. Already held: edit mode with that row's quantity focused,
+   * where its ✕ makes removal a deliberate act (the grid never deletes).
+   */
   initialAsset?: string | null;
 }
 
@@ -413,15 +417,17 @@ function draftFromStore(): DraftRow[] {
 export default function PortfolioPanel({ onClose, initialAsset = null }: PortfolioPanelProps) {
   const marketVersion = useSyncExternalStore(subMarket, getMarketVersion, getZero);
   const portfolioVersion = useSyncExternalStore(subPortfolio, getPortfolioVersion, getZero);
-  // A grid row's + queues an asset: the panel mounts fresh per open, so the
-  // queued asset seeds the initial state — straight into edit mode with the
-  // asset pre-filled. Nothing is stored until a size is entered.
-  const [editing, setEditing] = useState(initialAsset !== null);
-  const [draft, setDraft] = useState<DraftRow[]>(() =>
-    initialAsset !== null ? draftFromStore() : [],
+  // A grid row's toggle queues an asset: the panel mounts fresh per open, so
+  // the queued asset seeds the initial state — straight into edit mode. A new
+  // asset pre-fills the add row; an already-held one gets its existing row
+  // focused instead. Nothing is stored or removed until the user acts.
+  const [queued] = useState(() =>
+    initialAsset === null ? null : { asset: initialAsset, existing: portfolioStore.has(initialAsset) },
   );
+  const [editing, setEditing] = useState(queued !== null);
+  const [draft, setDraft] = useState<DraftRow[]>(() => (queued !== null ? draftFromStore() : []));
   const [adding, setAdding] = useState<DraftRow>({
-    asset: initialAsset ?? "",
+    asset: queued !== null && !queued.existing ? queued.asset : "",
     quantity: "",
     avgCost: "",
   });
@@ -482,13 +488,14 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
     setEditing(true);
   }, []);
 
-  // Focus the quantity field for a queued asset (DOM focus is the one part
-  // that genuinely belongs in an effect).
+  // Focus the queued asset's quantity field (DOM focus is the one part that
+  // genuinely belongs in an effect). The ref is attached to the add row for a
+  // new asset, or to the existing row's quantity for a held one.
   useEffect(() => {
-    if (initialAsset === null) return;
+    if (queued === null) return;
     const frame = requestAnimationFrame(() => quantityFieldRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [initialAsset]);
+  }, [queued]);
 
   const updateDraft = (asset: string, field: "quantity" | "avgCost", value: string) => {
     setDraft((rows) => rows.map((r) => (r.asset === asset ? { ...r, [field]: value } : r)));
@@ -607,6 +614,7 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
                   <EditRow key={row.asset}>
                     <EditLabel>{row.asset}</EditLabel>
                     <Field
+                      ref={queued?.existing && row.asset === queued.asset ? quantityFieldRef : undefined}
                       type="number"
                       inputMode="decimal"
                       value={row.quantity}
@@ -636,7 +644,7 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
                     spellCheck={false}
                   />
                   <Field
-                    ref={quantityFieldRef}
+                    ref={queued !== null && !queued.existing ? quantityFieldRef : undefined}
                     type="number"
                     inputMode="decimal"
                     value={adding.quantity}

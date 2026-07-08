@@ -144,7 +144,7 @@ export default function Home() {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const handleSelect = useCallback((symbol: string) => setSelected(symbol), []);
   const handleClose = useCallback(() => setSelected(null), []);
-  const handleRequestAdd = useCallback((asset: string) => {
+  const handleRequestPortfolio = useCallback((asset: string) => {
     setPendingAsset(asset);
     setPortfolioOpen(true);
   }, []);
@@ -208,7 +208,11 @@ export default function Home() {
         </DegradedBanner>
       )}
       <DataArea $degraded={degraded}>
-        <MarketGrid onSelectSymbol={handleSelect} query={query} onRequestAdd={handleRequestAdd} />
+        <MarketGrid
+          onSelectSymbol={handleSelect}
+          query={query}
+          onRequestPortfolio={handleRequestPortfolio}
+        />
         {/* Keyed by symbol: switching pairs remounts with a fresh PairFeed. */}
         {selected !== null && <PairDetail key={selected} symbol={selected} onClose={handleClose} />}
         {/* Inside DataArea so degraded states dim it too: portfolio values are

@@ -11,7 +11,8 @@ Built with Next.js (App Router), React, TypeScript strict, and styled-components
 - **Market grid** — live state for 2,000+ symbols from one stream; virtualised (30 DOM rows regardless of list size), sortable, quote-filtered, searchable (`/` to focus), with per-row canvas sparklines and full-row tick flashes.
 - **Pair detail** — click any row: trade tape (newest-first, ring-buffered), order book (20×2 depth bars at 10Hz), and a hand-built canvas chart — area overview in the compact panel, full OHLC candlesticks with volume in full-chart mode.
 - **Chart interactions** — crosshair with real OHLC tooltip, scroll/pinch zoom anchored at the cursor, drag/swipe pan through ~16h of 1m history, gesture axis-locking so trackpad swipes don't zoom mid-pan; on touch: tap to peek, long-press to scrub.
-- **Integrity layer** — visible connection state (live / reconnecting / stale), automatic reconnection with exponential backoff and jitter, 10-second staleness detection, and degraded states that visibly grey the data: in a money UI, stale prices must never look fresh.
+- **Portfolio** — a live-valued book: add assets straight from the grid (the `+`/`✓` before each symbol), and every position is marked to the streaming prices in real time — total value ticking, 24h change, unrealized P&L against your cost basis, and a canvas allocation donut whose weights shift as the market moves. Empty by default; holdings persist in the browser. The grid only *requests* — the panel is the single place the book is edited, so nothing reachable from the hot path is destructive.
+- **Integrity layer** — visible connection state (live / reconnecting / stale), automatic reconnection with exponential backoff and jitter, 10-second staleness detection, and degraded states that visibly grey the data: in a money UI, stale prices must never look fresh. The portfolio dims with it — values derived from stale prices must not look fresh either.
 - **Responsive** — desktop-first; on phones the grid pans horizontally with a pinned symbol column, the detail panel stacks, and the chart is fully touch-operable.
 
 ## Architecture
@@ -44,6 +45,7 @@ The non-negotiable rules this codebase is built on:
 - [`pair-feed.ts`](src/lib/engine/pair-feed.ts) — snapshot + stream: one REST call seeds the chart while live candles stream in; the merge is idempotent because candles key on `openTime`.
 - [`chart-view.ts`](src/lib/chart-view.ts) — all zoom/pan/axis math as pure functions with exhaustive unit tests; the canvas component is just painting and pointer plumbing.
 - [`use-virtual-rows.ts`](src/lib/use-virtual-rows.ts) — hand-rolled fixed-height virtualisation in ~30 lines, shared by grid and tape.
+- [`portfolio.ts`](src/lib/portfolio.ts) — pure valuation: holdings × live snapshot → positions, weights, 24h change, P&L. Assets without a live USDT market are carried as "unpriced" rather than silently valued at zero — a missing price must never read as a zero balance.
 - The mobile grid's pinned symbol column is flexbox, not CSS grid, because a sticky **grid item** is confined to its own track while a sticky **flex item** can stick across the row — a spec corner that produced a memorable bug.
 
 ## Data source
@@ -62,7 +64,7 @@ Terminology the HUD is careful about: an *update* is one market data point unpac
 
 ## Testing
 
-- **Unit (vitest)** — ring buffer (wrap-around, `replaceLast`), batcher (coalescing, empty frames, the hidden-tab timer fallback under fake clocks), and all chart view-window math. `npm test`.
+- **Unit (vitest)** — ring buffer (wrap-around, `replaceLast`), batcher (coalescing, empty frames, the hidden-tab timer fallback under fake clocks), all chart view-window math, and portfolio valuation (weights, cash, 24h attribution, P&L, unpriced assets). `npm test`.
 - **End-to-end (Playwright)** — a *live-data* smoke test: builds the production bundle, serves it, connects to real Binance, and asserts the connection goes live, the grid fills past 50 symbols, the HUD reports updates/sec > 0, and a pair detail streams book + tape. Deliberate: if Binance is unreachable, users are down too — that's information, not flakiness. `npm run test:e2e`.
 - **CI** — GitHub Actions runs lint + unit + the live e2e smoke on every push. Deployment is Vercel's git integration.
 
@@ -92,3 +94,5 @@ e2e/                   Playwright live smoke tests
 ## Deliberately not here
 
 No auth, accounts, database, or backend API routes. No trading of any kind. No historical data beyond the single chart-seed call — no pagination, no backfill infrastructure. The scope discipline is part of the design: this is a real-time streaming UI, and everything in the repo serves that.
+
+The portfolio keeps to the same line: holdings live in localStorage because owning user state is a backend concern this project deliberately doesn't have. In an institutional setting positions would stream from the trading backend — the holdings store is a stand-in for exactly that feed, and swapping localStorage for a positions stream wouldn't change the valuation layer, the donut, or the P&L by a line.
