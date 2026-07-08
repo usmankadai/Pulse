@@ -18,11 +18,11 @@ export const ROW_HEIGHT = 36;
 
 /**
  * Below this width the grid scrolls horizontally instead of shrinking
- * columns; all five columns stay at full size on any screen.
+ * columns; all six columns stay at full size on any screen.
  * Must equal the columns' true minimum, or rows overflow the header's box:
- * 130 + 120 + 110 + 130 + 130 (columns) + 4×12 (gaps) + 2×16 (padding).
+ * 130 + 120 + 110 + 130 + 130 + 40 (columns) + 5×12 (gaps) + 2×16 (padding).
  */
-export const GRID_MIN_WIDTH = 700;
+export const GRID_MIN_WIDTH = 752;
 
 /**
  * Column layout shared by header and rows so they always align. Flexbox with
@@ -51,6 +51,11 @@ export const gridColumns = css`
   }
   & > :nth-child(5) {
     flex: 0 0 130px;
+  }
+  & > :nth-child(6) {
+    flex: 0 0 40px;
+    display: flex;
+    justify-content: flex-end;
   }
 
   @media (max-width: 700px) {
@@ -131,14 +136,54 @@ const ChangeCell = styled(NumCell)<{ $dir: -1 | 0 | 1 }>`
   color: ${(p) => (p.$dir > 0 ? colors.up : p.$dir < 0 ? colors.down : colors.textDim)};
 `;
 
+/**
+ * Add/remove-from-portfolio toggle. Recedes to a faint + until the row is
+ * hovered (or always visible on touch, which has no hover), and turns solid
+ * green with a check once the asset is held.
+ */
+const HoldButton = styled.button<{ $held: boolean }>`
+  all: unset;
+  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1;
+  border: 1px solid ${(p) => (p.$held ? colors.up : colors.border)};
+  color: ${(p) => (p.$held ? colors.up : colors.textDim)};
+  opacity: ${(p) => (p.$held ? 1 : 0)};
+  transition: opacity 120ms ease;
+
+  ${Row}:hover & {
+    opacity: 1;
+  }
+
+  &:hover {
+    color: ${(p) => (p.$held ? colors.down : colors.textPrimary)};
+    border-color: ${(p) => (p.$held ? colors.down : colors.accent)};
+  }
+
+  @media (hover: none) {
+    opacity: 1; /* touch: no hover, so always show it */
+  }
+`;
+
 interface MarketRowProps {
   ticker: MiniTickerUpdate;
   history: RingBuffer<number> | undefined;
   top: number;
   onSelect: (symbol: string) => void;
+  /** Whether the row's base asset can be added (a known quote was resolved). */
+  holdable: boolean;
+  /** Whether the base asset is currently in the portfolio. */
+  held: boolean;
+  onToggleHold: (symbol: string, held: boolean) => void;
 }
 
-function MarketRowInner({ ticker, history, top, onSelect }: MarketRowProps) {
+function MarketRowInner({ ticker, history, top, onSelect, holdable, held, onToggleHold }: MarketRowProps) {
   const prevPrice = useRef(ticker.lastPrice);
   const [flash, setFlash] = useState<Flash>(null);
 
@@ -162,6 +207,23 @@ function MarketRowInner({ ticker, history, top, onSelect }: MarketRowProps) {
       </ChangeCell>
       <NumCell>{formatVolume(ticker.quoteVolume)}</NumCell>
       <Sparkline history={history} />
+      <span>
+        {holdable && (
+          <HoldButton
+            $held={held}
+            onClick={(event) => {
+              event.stopPropagation(); // the row click opens the pair detail
+              onToggleHold(ticker.symbol, held);
+            }}
+            aria-label={
+              held ? `Remove ${ticker.symbol} from portfolio` : `Add ${ticker.symbol} to portfolio`
+            }
+            title={held ? "in portfolio — remove" : "add to portfolio"}
+          >
+            {held ? "✓" : "+"}
+          </HoldButton>
+        )}
+      </span>
     </Row>
   );
 }

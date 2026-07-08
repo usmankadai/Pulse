@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MiniTickerUpdate } from "./engine/binance-streams";
-import { computePortfolio, marketSymbol, type Holding } from "./portfolio";
+import { baseAsset, computePortfolio, marketSymbol, type Holding } from "./portfolio";
 
 /** Minimal ticker with just the fields valuation reads. */
 function ticker(symbol: string, lastPrice: number, openPrice: number): MiniTickerUpdate {
@@ -29,6 +29,24 @@ describe("marketSymbol", () => {
 
   it("prices the quote asset (cash) as itself", () => {
     expect(marketSymbol("USDT")).toBe("USDT");
+  });
+});
+
+describe("baseAsset", () => {
+  it("strips a USDT quote", () => {
+    expect(baseAsset("BTCUSDT")).toBe("BTC");
+  });
+
+  it("resolves the longest matching quote first", () => {
+    expect(baseAsset("USDCUSDT")).toBe("USDC"); // not "USDCUSD" + "T"
+  });
+
+  it("handles non-USDT quotes", () => {
+    expect(baseAsset("ETHBTC")).toBe("ETH");
+  });
+
+  it("returns null for an unrecognised quote", () => {
+    expect(baseAsset("BTCXYZ")).toBeNull();
   });
 });
 

@@ -1,26 +1,17 @@
 /**
  * The user's holdings: the one piece of app state that is entered rather than
- * streamed. Persisted to localStorage (the scope bans a backend), read via the
- * same useSyncExternalStore contract as the market store — a version counter
- * bumped on every edit. Valuation is NOT here: this module owns only the
- * holdings; portfolio.ts values them against the live market snapshot.
+ * streamed. In a real institutional context this would be a positions feed off
+ * the trading backend; here it is the user's own book, persisted to
+ * localStorage (the scope bans a backend). Read via the same
+ * useSyncExternalStore contract as the market store — a version counter bumped
+ * on every edit. Valuation is NOT here: this module owns only the holdings;
+ * portfolio.ts values them against the live market snapshot.
  *
- * First run seeds a demo book so the panel has something to show; from then on
- * the persisted set wins.
+ * Empty by default — a first-time visitor adds assets from the market grid.
  */
 import type { Holding } from "../portfolio";
 
 const STORAGE_KEY = "pulse.portfolio.v1";
-
-/** Seed book for a first-time visitor — plausible sizes, editable, resettable. */
-const DEMO_HOLDINGS: readonly Holding[] = [
-  { asset: "BTC", quantity: 0.75, avgCost: 51_200 },
-  { asset: "ETH", quantity: 6, avgCost: 2_650 },
-  { asset: "SOL", quantity: 140, avgCost: 96 },
-  { asset: "BNB", quantity: 12, avgCost: 430 },
-  { asset: "XRP", quantity: 5_000, avgCost: 0.48 },
-  { asset: "USDT", quantity: 3_000, avgCost: 1 },
-];
 
 /** Accept only well-formed holdings from storage; drop anything malformed. */
 function sanitize(raw: unknown): Holding[] {
@@ -39,14 +30,14 @@ function sanitize(raw: unknown): Holding[] {
 }
 
 class PortfolioStore {
-  private holdings: Holding[] = [...DEMO_HOLDINGS];
+  private holdings: Holding[] = [];
   private readonly listeners = new Set<() => void>();
   private currentVersion = 0;
   private loaded = false;
 
   /**
-   * Idempotent; called from the panel's mount effect (browser only — the
-   * server render uses the demo seed via the initial field value above).
+   * Idempotent; called from a mount effect (browser only — SSR renders the
+   * empty initial set). Reads the persisted book into memory.
    */
   load(): void {
     if (this.loaded || typeof window === "undefined") return;
@@ -55,7 +46,7 @@ class PortfolioStore {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw !== null) this.holdings = sanitize(JSON.parse(raw));
     } catch {
-      // Corrupt/blocked storage: keep the demo seed rather than crash.
+      // Corrupt/blocked storage: fall back to an empty book rather than crash.
     }
     // Bump so a component that subscribed before load() re-reads the persisted set.
     this.bump();
@@ -68,6 +59,12 @@ class PortfolioStore {
 
   getHoldings(): readonly Holding[] {
     return this.holdings;
+  }
+
+  /** Whether an asset is currently in the book (drives the grid's add/remove toggle). */
+  has(asset: string): boolean {
+    const key = asset.trim().toUpperCase();
+    return this.holdings.some((h) => h.asset === key);
   }
 
   /**
@@ -93,9 +90,10 @@ class PortfolioStore {
     this.commit();
   }
 
-  /** Restore the demo book (the panel's "reset" action). */
-  reset(): void {
-    this.holdings = [...DEMO_HOLDINGS];
+  /** Empty the whole book (the panel's "clear all" action). */
+  clear(): void {
+    if (this.holdings.length === 0) return;
+    this.holdings = [];
     this.commit();
   }
 

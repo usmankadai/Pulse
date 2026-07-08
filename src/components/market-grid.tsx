@@ -6,12 +6,14 @@
  * view (hand-rolled fixed-height virtualisation — with "All" selected there
  * are 2,000+ rows and the DOM holds only the ~30 visible).
  */
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import MarketRow, { GRID_MIN_WIDTH, gridColumns, ROW_HEIGHT } from "./market-row";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
 import { marketStore } from "@/lib/engine/market-store";
+import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { changePercent } from "@/lib/format";
+import { baseAsset } from "@/lib/portfolio";
 import { useVirtualRows } from "@/lib/use-virtual-rows";
 import { colors, fonts } from "@/styles/theme";
 
@@ -43,6 +45,8 @@ const QUOTES: { label: string; value: QuoteFilter }[] = [
 const subscribeToStore = (listener: () => void) => marketStore.subscribe(listener);
 const getVersion = () => marketStore.version;
 const getServerVersion = () => 0;
+const subscribeToPortfolio = (listener: () => void) => portfolioStore.subscribe(listener);
+const getPortfolioVersion = () => portfolioStore.version;
 
 function metric(ticker: MiniTickerUpdate, key: SortKey): number {
   switch (key) {
@@ -178,14 +182,35 @@ interface MarketGridProps {
   onSelectSymbol: (symbol: string) => void;
   /** Global symbol search, owned by the top bar (it overrides local filters). */
   query: string;
+  /** A row's + was pressed: the page opens the portfolio panel to size it. */
+  onRequestAdd: (asset: string) => void;
 }
 
-export default function MarketGrid({ onSelectSymbol, query }: MarketGridProps) {
+export default function MarketGrid({ onSelectSymbol, query, onRequestAdd }: MarketGridProps) {
   const version = useSyncExternalStore(subscribeToStore, getVersion, getServerVersion);
+  // Held marks re-render when the book changes (has() reads below are live).
+  useSyncExternalStore(subscribeToPortfolio, getPortfolioVersion, getServerVersion);
   const [sortKey, setSortKey] = useState<SortKey>("volume");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [limit, setLimit] = useState<RowLimit>(50);
   const [quote, setQuote] = useState<QuoteFilter>("USDT");
+
+  // The persisted book must be in memory before held marks mean anything.
+  useEffect(() => {
+    portfolioStore.load();
+  }, []);
+
+  const handleToggleHold = useCallback(
+    (symbol: string, held: boolean) => {
+      const asset = baseAsset(symbol);
+      if (asset === null) return;
+      // Removing is one click; adding routes through the panel because a +
+      // can't know how much you hold — nothing is stored until a size is set.
+      if (held) portfolioStore.removeHolding(asset);
+      else onRequestAdd(asset);
+    },
+    [onRequestAdd],
+  );
 
   const rows = useMemo(() => {
     void version; // the store's change signal; its maps mutate in place
@@ -256,6 +281,7 @@ export default function MarketGrid({ onSelectSymbol, query }: MarketGridProps) {
             24h Volume{arrow("volume")}
           </SortButton>
           <HeaderCell $right>2m Trend</HeaderCell>
+          <HeaderCell aria-hidden />
         </HeaderRow>
         {rows.length === 0 ? (
           <Empty>
@@ -263,15 +289,21 @@ export default function MarketGrid({ onSelectSymbol, query }: MarketGridProps) {
           </Empty>
         ) : (
           <Spacer style={{ height: totalHeight }}>
-            {visible.map((ticker, i) => (
-              <MarketRow
-                key={ticker.symbol}
-                ticker={ticker}
-                history={marketStore.getPriceHistory(ticker.symbol)}
-                top={(start + i) * ROW_HEIGHT}
-                onSelect={onSelectSymbol}
-              />
-            ))}
+            {visible.map((ticker, i) => {
+              const asset = baseAsset(ticker.symbol);
+              return (
+                <MarketRow
+                  key={ticker.symbol}
+                  ticker={ticker}
+                  history={marketStore.getPriceHistory(ticker.symbol)}
+                  top={(start + i) * ROW_HEIGHT}
+                  onSelect={onSelectSymbol}
+                  holdable={asset !== null}
+                  held={asset !== null && portfolioStore.has(asset)}
+                  onToggleHold={handleToggleHold}
+                />
+              );
+            })}
           </Spacer>
         )}
       </Viewport>

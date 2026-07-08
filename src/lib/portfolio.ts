@@ -56,6 +56,42 @@ export function marketSymbol(asset: string): string {
 }
 
 /**
+ * Quote currencies Binance concatenates onto a base asset, longest/stablecoins
+ * first so "XXXUSDT" resolves to USDT rather than a shorter suffix. Used to
+ * recover the base asset from a market symbol for the grid's quick-add.
+ */
+const KNOWN_QUOTES = [
+  "USDT",
+  "FDUSD",
+  "USDC",
+  "TUSD",
+  "BUSD",
+  "DAI",
+  "BTC",
+  "ETH",
+  "BNB",
+  "EUR",
+  "TRY",
+  "BRL",
+  "GBP",
+  "AUD",
+];
+
+/**
+ * The base asset of a market symbol, e.g. "BTCUSDT" → "BTC", "ETHBTC" → "ETH".
+ * Returns null when no known quote suffix matches, so callers can hide the
+ * quick-add on symbols we can't confidently attribute to a base asset.
+ */
+export function baseAsset(symbol: string): string | null {
+  for (const quote of KNOWN_QUOTES) {
+    if (symbol.length > quote.length && symbol.endsWith(quote)) {
+      return symbol.slice(0, -quote.length);
+    }
+  }
+  return null;
+}
+
+/**
  * Value `holdings` against the current market. `getTicker` is the store's
  * lookup passed in as a dependency, keeping this function pure and testable
  * with a plain map.

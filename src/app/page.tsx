@@ -138,10 +138,20 @@ const DataArea = styled.div<{ $degraded: boolean }>`
 export default function Home() {
   const [selected, setSelected] = useState<string | null>(null);
   const [portfolioOpen, setPortfolioOpen] = useState(false);
+  // Asset queued by a grid row's + button, consumed by the portfolio panel.
+  const [pendingAsset, setPendingAsset] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
   const handleSelect = useCallback((symbol: string) => setSelected(symbol), []);
   const handleClose = useCallback(() => setSelected(null), []);
+  const handleRequestAdd = useCallback((asset: string) => {
+    setPendingAsset(asset);
+    setPortfolioOpen(true);
+  }, []);
+  const handlePortfolioClose = useCallback(() => {
+    setPortfolioOpen(false);
+    setPendingAsset(null);
+  }, []);
   const connection = useConnectionState();
   // "connecting" isn't degraded: there's no data on screen yet to mistrust.
   const degraded = connection === "stale" || connection === "reconnecting";
@@ -198,12 +208,14 @@ export default function Home() {
         </DegradedBanner>
       )}
       <DataArea $degraded={degraded}>
-        <MarketGrid onSelectSymbol={handleSelect} query={query} />
+        <MarketGrid onSelectSymbol={handleSelect} query={query} onRequestAdd={handleRequestAdd} />
         {/* Keyed by symbol: switching pairs remounts with a fresh PairFeed. */}
         {selected !== null && <PairDetail key={selected} symbol={selected} onClose={handleClose} />}
         {/* Inside DataArea so degraded states dim it too: portfolio values are
             derived from the same prices and must not look fresh when stale. */}
-        {portfolioOpen && <PortfolioPanel onClose={() => setPortfolioOpen(false)} />}
+        {portfolioOpen && (
+          <PortfolioPanel initialAsset={pendingAsset} onClose={handlePortfolioClose} />
+        )}
       </DataArea>
       <PerformanceHud />
     </Shell>

@@ -377,8 +377,21 @@ interface DraftRow {
   avgCost: string;
 }
 
+const EmptyState = styled.div`
+  padding: 28px 16px;
+  font-family: ${fonts.mono};
+  font-size: 12px;
+  color: ${colors.textDim};
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+`;
+
 interface PortfolioPanelProps {
   onClose: () => void;
+  /** Asset queued from a grid row's +: opens edit mode with it pre-filled. */
+  initialAsset?: string | null;
 }
 
 /** Stable per-asset colour: assigned by holdings order, not by live value, so
@@ -388,12 +401,31 @@ function colorFor(asset: string, holdings: readonly Holding[]): string {
   return index >= 0 && index < series.length ? series[index] : seriesOther;
 }
 
-export default function PortfolioPanel({ onClose }: PortfolioPanelProps) {
+/** The current book as editable draft rows. */
+function draftFromStore(): DraftRow[] {
+  return portfolioStore.getHoldings().map((h) => ({
+    asset: h.asset,
+    quantity: String(h.quantity),
+    avgCost: h.avgCost > 0 ? String(h.avgCost) : "",
+  }));
+}
+
+export default function PortfolioPanel({ onClose, initialAsset = null }: PortfolioPanelProps) {
   const marketVersion = useSyncExternalStore(subMarket, getMarketVersion, getZero);
   const portfolioVersion = useSyncExternalStore(subPortfolio, getPortfolioVersion, getZero);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<DraftRow[]>([]);
-  const [adding, setAdding] = useState<DraftRow>({ asset: "", quantity: "", avgCost: "" });
+  // A grid row's + queues an asset: the panel mounts fresh per open, so the
+  // queued asset seeds the initial state — straight into edit mode with the
+  // asset pre-filled. Nothing is stored until a size is entered.
+  const [editing, setEditing] = useState(initialAsset !== null);
+  const [draft, setDraft] = useState<DraftRow[]>(() =>
+    initialAsset !== null ? draftFromStore() : [],
+  );
+  const [adding, setAdding] = useState<DraftRow>({
+    asset: initialAsset ?? "",
+    quantity: "",
+    avgCost: "",
+  });
+  const quantityFieldRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     marketStore.start();
@@ -445,16 +477,18 @@ export default function PortfolioPanel({ onClose }: PortfolioPanelProps) {
   }, [summary.totalValue]);
 
   const startEditing = useCallback(() => {
-    setDraft(
-      portfolioStore.getHoldings().map((h) => ({
-        asset: h.asset,
-        quantity: String(h.quantity),
-        avgCost: h.avgCost > 0 ? String(h.avgCost) : "",
-      })),
-    );
+    setDraft(draftFromStore());
     setAdding({ asset: "", quantity: "", avgCost: "" });
     setEditing(true);
   }, []);
+
+  // Focus the quantity field for a queued asset (DOM focus is the one part
+  // that genuinely belongs in an effect).
+  useEffect(() => {
+    if (initialAsset === null) return;
+    const frame = requestAnimationFrame(() => quantityFieldRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [initialAsset]);
 
   const updateDraft = (asset: string, field: "quantity" | "avgCost", value: string) => {
     setDraft((rows) => rows.map((r) => (r.asset === asset ? { ...r, [field]: value } : r)));
@@ -488,15 +522,9 @@ export default function PortfolioPanel({ onClose }: PortfolioPanelProps) {
     setAdding({ asset: "", quantity: "", avgCost: "" });
   };
 
-  const resetDemo = () => {
-    portfolioStore.reset();
-    setDraft(
-      portfolioStore.getHoldings().map((h) => ({
-        asset: h.asset,
-        quantity: String(h.quantity),
-        avgCost: h.avgCost > 0 ? String(h.avgCost) : "",
-      })),
-    );
+  const clearAll = () => {
+    portfolioStore.clear();
+    setDraft([]);
   };
 
   const closeOnSelfClick = (e: React.MouseEvent) => {
@@ -608,6 +636,7 @@ export default function PortfolioPanel({ onClose }: PortfolioPanelProps) {
                     spellCheck={false}
                   />
                   <Field
+                    ref={quantityFieldRef}
                     type="number"
                     inputMode="decimal"
                     value={adding.quantity}
@@ -630,10 +659,17 @@ export default function PortfolioPanel({ onClose }: PortfolioPanelProps) {
                     add
                   </AddButton>
                 </EditRow>
-                <EditActions>
-                  <HeadButton onClick={resetDemo}>reset to demo</HeadButton>
-                </EditActions>
+                {draft.length > 0 && (
+                  <EditActions>
+                    <HeadButton onClick={clearAll}>clear all</HeadButton>
+                  </EditActions>
+                )}
               </EditList>
+            ) : summary.positions.length === 0 ? (
+              <EmptyState>
+                <span>no holdings yet — press + on any market row to add an asset</span>
+                <HeadButton onClick={startEditing}>add manually</HeadButton>
+              </EmptyState>
             ) : (
               <Table>
                 <TableHead>
