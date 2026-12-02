@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { engineCounters } from "@/lib/engine/metrics";
-import { colors, fonts, layout, tint } from "@/styles/theme";
+import { assistantDockInset, colors, fonts, tint } from "@/styles/theme";
 
 interface HudSample {
   updatesPerSec: number;
@@ -44,7 +44,7 @@ const Panel = styled.aside<{ $besideAssistant: boolean }>`
   position: fixed;
   right: ${(p) =>
     p.$besideAssistant
-      ? `calc(max(0px, (100vw - ${layout.maxAppWidth}) / 2) + ${layout.assistantWidthPx + 16}px)`
+      ? `calc(${assistantDockInset} + 16px)`
       : "16px"};
   bottom: 16px;
   z-index: 1000;

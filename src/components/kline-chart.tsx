@@ -25,6 +25,7 @@ import type { PairFeed } from "@/lib/engine/pair-feed";
 import { formatDayMonth, formatPrice, formatQuantity, formatTimeHm, isMidnight } from "@/lib/format";
 import type { TimeZoneSetting } from "@/lib/settings-store";
 import { useSettings } from "@/lib/use-settings";
+import { indicatorSeries } from "@/lib/indicators";
 import { useCanvasPalette, withAlpha } from "@/lib/canvas-palette";
 import { colors, fonts } from "@/styles/theme";
 
@@ -90,12 +91,22 @@ function timeAxisLabel(msEpoch: number, zone: TimeZoneSetting): string {
 
 export type ChartVariant = "area" | "candles";
 
+/** An indicator line to draw over the price, with its colour (canvas needs a literal). */
+export interface ChartOverlayLine {
+  indicator: "sma" | "ema" | "vwap";
+  period: number;
+  color: string;
+}
+
 interface KlineChartProps {
   feed: PairFeed;
   variant?: ChartVariant;
+  overlays?: readonly ChartOverlayLine[];
 }
 
-export default function KlineChart({ feed, variant = "candles" }: KlineChartProps) {
+const NO_OVERLAYS: readonly ChartOverlayLine[] = [];
+
+export default function KlineChart({ feed, variant = "candles", overlays = NO_OVERLAYS }: KlineChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Canvas can't read var(); a theme change re-renders and the paint effect redraws.
   const palette = useCanvasPalette();
@@ -454,6 +465,37 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
         ctx.fillStyle = trendColor;
         ctx.fill();
       }
+    }
+
+    // indicator overlays: computed over all candles (EMA and rolling windows
+    // need the history before the view), drawn for the visible slice only,
+    // clipped to the price area so an off-scale line can't cover the axes
+    if (overlays.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotWidth, priceBottom);
+      ctx.clip();
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.5;
+      for (const overlay of overlays) {
+        const values = indicatorSeries(klines, overlay.indicator, overlay.period).slice(startIdx, endIdx);
+        ctx.strokeStyle = overlay.color;
+        ctx.beginPath();
+        let drawing = false;
+        for (let i = 0; i < values.length; i++) {
+          const value = values[i];
+          if (value === null) {
+            drawing = false;
+            continue;
+          }
+          const x = i * slotWidth + slotWidth / 2;
+          if (drawing) ctx.lineTo(x, y(value));
+          else ctx.moveTo(x, y(value));
+          drawing = true;
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // time axis: HH:MM, or the date at midnight boundaries (both variants)

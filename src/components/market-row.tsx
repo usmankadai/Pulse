@@ -76,7 +76,7 @@ const FLASH_MS = 350;
 
 type Flash = "up" | "down" | null;
 
-const Row = styled.div<{ $flash: Flash }>`
+const Row = styled.div<{ $flash: Flash; $highlighted: boolean }>`
   position: absolute;
   left: 0;
   right: 0;
@@ -96,8 +96,13 @@ const Row = styled.div<{ $flash: Flash }>`
       ? tint(colors.up, 10)
       : p.$flash === "down"
         ? tint(colors.down, 10)
-        : "transparent"};
+        : p.$highlighted
+          ? tint(colors.accent, 10)
+          : "transparent"};
   transition: ${(p) => (p.$flash ? "none" : `background ${FLASH_MS}ms ease-out`)};
+  /* Marked by Pulse Assistant: an accent bar on the left edge, in blue so it
+     can't be mistaken for the yellow/red of a stale feed. */
+  box-shadow: ${(p) => (p.$highlighted ? `inset 3px 0 0 ${colors.accent}` : "none")};
 
   &:hover {
     background: ${colors.surface};
@@ -200,6 +205,8 @@ interface MarketRowProps {
   onToggleHold: (symbol: string) => void;
   /** Price-change flashes; off by setting or reduced motion. */
   flashEnabled: boolean;
+  /** Marked by Pulse Assistant's highlight_rows. */
+  highlighted: boolean;
 }
 
 function MarketRowInner({
@@ -211,6 +218,7 @@ function MarketRowInner({
   held,
   onToggleHold,
   flashEnabled,
+  highlighted,
 }: MarketRowProps) {
   const prevPrice = useRef(ticker.lastPrice);
   const [flash, setFlash] = useState<Flash>(null);
@@ -226,7 +234,13 @@ function MarketRowInner({
 
   const change = changePercent(ticker);
   return (
-    <Row style={{ top }} $flash={flash} onClick={() => onSelect(ticker.symbol)}>
+    <Row
+      style={{ top }}
+      $flash={flash}
+      $highlighted={highlighted}
+      title={highlighted ? "Highlighted by Pulse Assistant" : undefined}
+      onClick={() => onSelect(ticker.symbol)}
+    >
       <SymbolCell>
         {holdable ? (
           <HoldButton

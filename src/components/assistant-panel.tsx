@@ -150,13 +150,24 @@ const Chips = styled.ul`
   gap: 6px;
 `;
 
-const Chip = styled.li<{ $status: "running" | "done" | "error" }>`
+/** Read chips are neutral; action chips (the assistant changed the dashboard) are accent blue. */
+const Chip = styled.li<{ $status: "running" | "done" | "error"; $action: boolean }>`
   font-family: ${fonts.mono};
   font-size: 11px;
   padding: 3px 8px;
   border-radius: 4px;
-  border: 1px solid ${(p) => (p.$status === "error" ? tint(colors.danger, 50) : colors.border)};
+  border: 1px solid
+    ${(p) => (p.$status === "error" ? tint(colors.danger, 50) : p.$action ? tint(colors.accent, 55) : colors.border)};
+  background: ${(p) => (p.$action && p.$status !== "error" ? tint(colors.accent, 10) : "transparent")};
   color: ${(p) => (p.$status === "error" ? colors.danger : colors.textPrimary)};
+`;
+
+const UndoRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: ${colors.textSecondary};
 `;
 
 const ChipTime = styled.span`
@@ -295,7 +306,8 @@ const StaleNote = styled.p`
 const SUGGESTIONS = [
   "What's moving in the top 50 right now?",
   "Why does the BTC book look thin?",
-  "What's the 14-period RSI on ETH?",
+  "Show SOL on the full chart with a 20-period VWAP",
+  "Highlight the 5 biggest losers in the top 50",
 ];
 
 function compact(n: number): string {
@@ -318,9 +330,14 @@ function Item({ item }: { item: ChatItem }) {
       );
     case "tools":
       return (
-        <Chips aria-label="Data read">
+        <Chips aria-label="Tools used">
           {item.calls.map((call) => (
-            <Chip key={call.id} $status={call.status}>
+            <Chip
+              key={call.id}
+              $status={call.status}
+              $action={call.action}
+              title={call.action ? "Changed your dashboard" : "Read market data"}
+            >
               {call.label}
               <ChipTime>{call.ms === null ? "…" : `${Math.round(call.ms)} ms`}</ChipTime>
             </Chip>
@@ -349,6 +366,20 @@ function Item({ item }: { item: ChatItem }) {
       );
     case "notice":
       return <Notice $tone={item.tone}>{item.text}</Notice>;
+    case "undo":
+      if (item.status === "expired") return null;
+      return (
+        <UndoRow>
+          {item.status === "available" ? (
+            <>
+              <Button onClick={() => assistantStore.undo(item.id)}>Undo changes</Button>
+              <span>Puts the dashboard back as it was before this answer.</span>
+            </>
+          ) : (
+            <span>Changes undone.</span>
+          )}
+        </UndoRow>
+      );
     case "stats": {
       const cached = item.inputTokens > 0 ? Math.round((item.cacheReadTokens / item.inputTokens) * 100) : 0;
       return (
@@ -416,8 +447,8 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
         {items.length === 0 && (
           <>
             <Intro>
-              Ask about live prices, movers, order books, recent trades or candles. Answers use only the data
-              Pulse is streaming right now.
+              Ask about live prices, movers, order books, recent trades or candles, or ask it to open a pair,
+              change the grid or draw an indicator. Answers use only the data Pulse is streaming right now.
             </Intro>
             <Suggestions>
               {SUGGESTIONS.map((s) => (

@@ -7,30 +7,15 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
+import OverlayFrame from "./overlay-frame";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { settingsStore, type DirectionSetting, type Settings } from "@/lib/settings-store";
 import { useResolvedTheme, useSettings } from "@/lib/use-settings";
-import { colors, directionSwatch, fonts, layout, tint } from "@/styles/theme";
+import { colors, directionSwatch, fonts, tint } from "@/styles/theme";
 
 const subPortfolio = (listener: () => void) => portfolioStore.subscribe(listener);
 const getPortfolioVersion = () => portfolioStore.version;
 const getZero = () => 0;
-
-const Backdrop = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 500;
-  background: rgba(0, 0, 0, 0.4);
-`;
-
-const Align = styled.div`
-  height: 100%;
-  width: 100%;
-  max-width: ${layout.maxAppWidth};
-  margin-inline: auto;
-  display: flex;
-  justify-content: flex-end;
-`;
 
 const Panel = styled.section`
   width: min(560px, 94vw);
@@ -303,9 +288,6 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  const closeOnSelfClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) onClose();
-  };
 
   const clearHoldings = () => {
     portfolioStore.clear();
@@ -313,8 +295,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Backdrop onClick={closeOnSelfClick}>
-      <Align onClick={closeOnSelfClick}>
+    <OverlayFrame onClose={onClose}>
         <Panel aria-label="Settings">
           <Head>
             <HeadTitle>SETTINGS</HeadTitle>
@@ -516,7 +497,6 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
 
           <Footer>Changes apply straight away and are saved in this browser.</Footer>
         </Panel>
-      </Align>
-    </Backdrop>
+    </OverlayFrame>
   );
 }

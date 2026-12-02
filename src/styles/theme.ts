@@ -193,3 +193,10 @@ export const layout = {
   /** Pulse Assistant's docked column. A number: the HUD offsets by it. */
   assistantWidthPx: 380,
 };
+
+/**
+ * How far a docked Pulse Assistant column's left edge sits from the window's
+ * right edge: the column, plus the margin outside the app frame on windows
+ * wider than maxAppWidth.
+ */
+export const assistantDockInset = `calc(max(0px, (100vw - ${layout.maxAppWidth}) / 2) + ${layout.assistantWidthPx}px)`;

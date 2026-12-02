@@ -9,38 +9,20 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
+import OverlayFrame from "./overlay-frame";
 import KlineChart from "./kline-chart";
 import OrderBook from "./order-book";
 import TradeTape from "./trade-tape";
 import { marketStore } from "@/lib/engine/market-store";
 import { pairFeeds } from "@/lib/engine/pair-feed-registry";
 import { changePercent, formatPrice } from "@/lib/format";
-import { colors, fonts, layout } from "@/styles/theme";
-
-const Backdrop = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 500;
-  background: rgba(0, 0, 0, 0.4);
-`;
-
-/**
- * Fixed overlays position against the window, not the app frame — this
- * re-centers the same frame inside the backdrop so the compact panel slides
- * to the app's edge, not the monitor's. Full-chart mode escapes the frame
- * on purpose: "full" means the whole window.
- */
-const Align = styled.div<{ $expanded: boolean }>`
-  height: 100%;
-  width: 100%;
-  max-width: ${(p) => (p.$expanded ? "none" : layout.maxAppWidth)};
-  margin-inline: auto;
-  display: flex;
-  justify-content: flex-end;
-`;
+import { useView } from "@/lib/use-view";
+import { viewStore, type ChartOverlay } from "@/lib/view-store";
+import { colors, fonts, series } from "@/styles/theme";
 
 const Panel = styled.section<{ $expanded: boolean }>`
-  width: ${(p) => (p.$expanded ? "100vw" : "min(760px, 92vw)")};
+  /* Full chart fills the frame, which is the whole window minus a docked assistant. */
+  width: ${(p) => (p.$expanded ? "100%" : "min(760px, 92vw)")};
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -59,6 +41,7 @@ const ChartBox = styled.div<{ $expanded: boolean }>`
   flex: ${(p) => (p.$expanded ? "1 1 auto" : "0 0 240px")};
   min-height: 0;
   border-bottom: 1px solid ${colors.border};
+  position: relative;
 `;
 
 const Head = styled.header`
@@ -133,6 +116,53 @@ const ExpandButton = styled.button`
   }
 `;
 
+/** One colour per overlay slot, from the categorical palette (canvas needs literal colours). */
+export const OVERLAY_COLORS = [series[0], series[4], series[2]];
+
+const Legend = styled.ul`
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+`;
+
+const LegendChip = styled.li`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 8px;
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  color: ${colors.textPrimary};
+  background: ${colors.surface};
+  border: 1px solid ${colors.border};
+  border-radius: 4px;
+`;
+
+const Swatch = styled.span<{ $color: string }>`
+  width: 14px;
+  border-top: 2px dashed ${(p) => p.$color};
+`;
+
+const RemoveOverlay = styled.button`
+  all: unset;
+  cursor: pointer;
+  padding: 0 4px;
+  color: ${colors.textSecondary};
+
+  &:hover {
+    color: ${colors.textPrimary};
+  }
+`;
+
+const overlayName = (o: ChartOverlay) => `${o.indicator.toUpperCase()} ${o.period}`;
+
 interface PairDetailProps {
   symbol: string;
   onClose: () => void;
@@ -142,7 +172,9 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
   // Shared with the assistant's tools: if it is already reading this pair,
   // the panel reuses those streams instead of opening them again.
   const [feed] = useState(() => pairFeeds.feedFor(symbol));
-  const [expanded, setExpanded] = useState(false);
+  // In viewStore so Pulse Assistant can switch modes and draw overlays too.
+  const { chartExpanded: expanded, overlays } = useView();
+  const chartOverlays = overlays.map((overlay, i) => ({ ...overlay, color: OVERLAY_COLORS[i % OVERLAY_COLORS.length] }));
 
   useEffect(() => pairFeeds.retain(feed), [feed]);
 
@@ -175,15 +207,9 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
   const lastPrice = feed.trades.last()?.price ?? ticker?.lastPrice;
   const change = ticker ? changePercent(ticker) : 0;
 
-  // Close on clicks that land on the dimmed area itself — either outside the
-  // frame (Backdrop) or inside it beside the panel (Align).
-  const closeOnSelfClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) onClose();
-  };
 
   return (
-    <Backdrop onClick={closeOnSelfClick}>
-      <Align $expanded={expanded} onClick={closeOnSelfClick}>
+    <OverlayFrame onClose={onClose} full={expanded}>
         <Panel $expanded={expanded} aria-label={`${symbol} detail`}>
         <Head>
           <Symbol>{symbol}</Symbol>
@@ -192,7 +218,10 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
             {change > 0 ? "+" : ""}
             {change.toFixed(2)}% 24h
           </Change>
-          <ExpandButton onClick={() => setExpanded((e) => !e)} aria-label="Toggle full chart">
+          <ExpandButton
+            onClick={() => viewStore.dispatch({ type: "setChartExpanded", expanded: !expanded })}
+            aria-label="Toggle full chart"
+          >
             {expanded ? "compact" : "full chart"}
           </ExpandButton>
           <CloseButton onClick={onClose} aria-label="Close detail view">
@@ -201,14 +230,29 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
         </Head>
         {/* Compact = area overview; full chart = candlesticks (terminal convention). */}
         <ChartBox $expanded={expanded}>
-          <KlineChart feed={feed} variant={expanded ? "candles" : "area"} />
+          {chartOverlays.length > 0 && (
+            <Legend aria-label="Chart overlays">
+              {chartOverlays.map((overlay) => (
+                <LegendChip key={overlayName(overlay)}>
+                  <Swatch $color={overlay.color} />
+                  {overlayName(overlay)}
+                  <RemoveOverlay
+                    aria-label={`Remove ${overlayName(overlay)}`}
+                    onClick={() => viewStore.dispatch({ type: "removeOverlay", overlay })}
+                  >
+                    ✕
+                  </RemoveOverlay>
+                </LegendChip>
+              ))}
+            </Legend>
+          )}
+          <KlineChart feed={feed} variant={expanded ? "candles" : "area"} overlays={chartOverlays} />
         </ChartBox>
         <Body $expanded={expanded}>
           <OrderBook depth={feed.depth} />
           <TradeTape feed={feed} />
         </Body>
         </Panel>
-      </Align>
-    </Backdrop>
+    </OverlayFrame>
   );
 }

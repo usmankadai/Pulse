@@ -14,7 +14,24 @@ export type ToolCall =
   | { name: "get_recent_trades"; input: { symbol: string } }
   | { name: "get_candles"; input: { symbol: string; count: number } }
   | { name: "compute_indicator"; input: { symbol: string; indicator: IndicatorKind; period: number } }
-  | { name: "get_portfolio"; input: Record<string, never> };
+  | { name: "get_portfolio"; input: Record<string, never> }
+  | { name: "get_dashboard_state"; input: Record<string, never> }
+  | { name: "open_pair"; input: { symbol: string } }
+  | { name: "close_pair"; input: Record<string, never> }
+  | { name: "set_chart_view"; input: { mode: "compact" | "full" } }
+  | {
+      name: "set_grid_view";
+      input: {
+        quote: "USDT" | "all" | "keep";
+        rows: "top50" | "top200" | "all" | "keep";
+        sort_by: "price" | "change" | "volume" | "keep";
+        sort_dir: "asc" | "desc" | "keep";
+      };
+    }
+  | { name: "search_symbols"; input: { query: string } }
+  | { name: "highlight_rows"; input: { symbols: string[] } }
+  | { name: "add_chart_overlay"; input: { indicator: "sma" | "ema" | "vwap"; period: number } }
+  | { name: "clear_chart_overlays"; input: Record<string, never> };
 
 type Parsed = { ok: true; call: ToolCall } | { ok: false; error: string };
 
@@ -73,6 +90,46 @@ export function parseToolCall(name: string, input: unknown): Parsed {
       if (!intIn(r.period, 2, 500)) return { ok: false, error: "period must be an integer from 2 to 500." };
       return { ok: true, call: { name, input: { symbol, indicator: r.indicator, period: r.period } } };
     case "get_portfolio":
+    case "get_dashboard_state":
+    case "close_pair":
+    case "clear_chart_overlays":
       return { ok: true, call: { name, input: {} } };
+    case "open_pair":
+      return SYMBOL.test(symbol) ? { ok: true, call: { name, input: { symbol } } } : badSymbol;
+    case "set_chart_view":
+      return oneOf(r.mode, ["compact", "full"] as const)
+        ? { ok: true, call: { name, input: { mode: r.mode } } }
+        : { ok: false, error: "mode must be compact or full." };
+    case "set_grid_view":
+      if (
+        !oneOf(r.quote, ["USDT", "all", "keep"] as const) ||
+        !oneOf(r.rows, ["top50", "top200", "all", "keep"] as const) ||
+        !oneOf(r.sort_by, ["price", "change", "volume", "keep"] as const) ||
+        !oneOf(r.sort_dir, ["asc", "desc", "keep"] as const)
+      ) {
+        return { ok: false, error: "Invalid set_grid_view input." };
+      }
+      return { ok: true, call: { name, input: { quote: r.quote, rows: r.rows, sort_by: r.sort_by, sort_dir: r.sort_dir } } };
+    case "search_symbols": {
+      const query = typeof r.query === "string" ? r.query.trim().toUpperCase() : null;
+      if (query === null || !/^[A-Z0-9]{0,20}$/.test(query)) {
+        return { ok: false, error: "query must be up to 20 letters or digits." };
+      }
+      return { ok: true, call: { name, input: { query } } };
+    }
+    case "highlight_rows": {
+      if (!Array.isArray(r.symbols) || r.symbols.length > 10) {
+        return { ok: false, error: "symbols must be a list of at most 10 symbols." };
+      }
+      const symbols = r.symbols.map((s) => (typeof s === "string" ? s.trim().toUpperCase() : ""));
+      if (!symbols.every((s) => SYMBOL.test(s))) return badSymbol;
+      return { ok: true, call: { name, input: { symbols } } };
+    }
+    case "add_chart_overlay":
+      if (!oneOf(r.indicator, ["sma", "ema", "vwap"] as const)) {
+        return { ok: false, error: "indicator must be sma, ema or vwap." };
+      }
+      if (!intIn(r.period, 2, 500)) return { ok: false, error: "period must be an integer from 2 to 500." };
+      return { ok: true, call: { name, input: { indicator: r.indicator, period: r.period } } };
   }
 }

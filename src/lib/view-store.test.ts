@@ -69,6 +69,51 @@ describe("reduceView", () => {
   });
 });
 
+describe("chart, overlays, highlights and restore", () => {
+  const open = reduceView(initialViewState, { type: "openPair", symbol: "BTCUSDT" });
+
+  it("expands the chart only with a pair open, and resets it with the pair", () => {
+    expect(reduceView(initialViewState, { type: "setChartExpanded", expanded: true })).toBe(initialViewState);
+    const expanded = reduceView(open, { type: "setChartExpanded", expanded: true });
+    expect(expanded.chartExpanded).toBe(true);
+    expect(reduceView(expanded, { type: "openPair", symbol: "ETHUSDT" }).chartExpanded).toBe(false);
+    expect(reduceView(expanded, { type: "closePair" }).chartExpanded).toBe(false);
+  });
+
+  it("adds overlays without duplicates, keeps the newest three, and removes them", () => {
+    let state = open;
+    for (const period of [10, 20, 30, 40]) {
+      state = reduceView(state, { type: "addOverlay", overlay: { indicator: "sma", period } });
+    }
+    expect(state.overlays.map((o) => o.period)).toEqual([20, 30, 40]);
+    expect(reduceView(state, { type: "addOverlay", overlay: { indicator: "sma", period: 30 } })).toBe(state);
+    state = reduceView(state, { type: "removeOverlay", overlay: { indicator: "sma", period: 30 } });
+    expect(state.overlays.map((o) => o.period)).toEqual([20, 40]);
+    expect(reduceView(state, { type: "openPair", symbol: "ETHUSDT" }).overlays).toEqual([]);
+    expect(
+      reduceView(initialViewState, { type: "addOverlay", overlay: { indicator: "vwap", period: 20 } }),
+    ).toBe(initialViewState);
+  });
+
+  it("normalises, dedupes and caps highlights", () => {
+    const state = reduceView(initialViewState, { type: "setHighlights", symbols: ["solusdt", "SOLUSDT", " eth "] });
+    expect(state.highlighted).toEqual(["SOLUSDT", "ETH"]);
+    expect(reduceView(state, { type: "setHighlights", symbols: ["SOLUSDT", "ETH"] })).toBe(state);
+    const many = Array.from({ length: 15 }, (_, i) => `S${i}USDT`);
+    expect(reduceView(initialViewState, { type: "setHighlights", symbols: many }).highlighted).toHaveLength(10);
+  });
+
+  it("restore puts the view back but keeps panels as they are now", () => {
+    const before = reduceView(initialViewState, { type: "setLimit", limit: 200 });
+    let after = reduceView(before, { type: "openPair", symbol: "SOLUSDT" });
+    after = reduceView(after, { type: "toggleAssistant" });
+    const restored = reduceView(after, { type: "restore", state: before });
+    expect(restored.selectedSymbol).toBeNull();
+    expect(restored.limit).toBe(200);
+    expect(restored.assistantOpen).toBe(true);
+  });
+});
+
 describe("ViewStore", () => {
   it("notifies subscribers on change only, and stops after unsubscribe", () => {
     const store = new ViewStore();

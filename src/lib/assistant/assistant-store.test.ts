@@ -12,6 +12,8 @@ function done(content: unknown[], stopReason: "end_turn" | "tool_use"): StreamEv
 
 function setup(turns: StreamEvent[][], runTool?: AssistantDeps["runTool"]) {
   const frames: (() => void)[] = [];
+  const restores: number[] = [];
+  let captures = 0;
   let request = 0;
   const store = new AssistantStore({
     async *requestTurn(_messages, _signal, onLeft) {
@@ -19,10 +21,15 @@ function setup(turns: StreamEvent[][], runTool?: AssistantDeps["runTool"]) {
       for (const event of turns[request++] ?? []) yield event;
     },
     runTool: runTool ?? (async () => ({ content: "{}", isError: false })),
+    isAction: (name) => name.startsWith("open_"),
+    captureUndo: () => {
+      const n = ++captures;
+      return () => restores.push(n);
+    },
     schedule: (flush) => frames.push(flush),
   });
   const runFrames = () => frames.splice(0).forEach((f) => f());
-  return { store, runFrames };
+  return { store, runFrames, restores };
 }
 
 describe("AssistantStore", () => {
@@ -59,6 +66,66 @@ describe("AssistantStore", () => {
     await store.ask("book?");
     const tools = store.getSnapshot().items.find((i) => i.kind === "tools");
     expect(tools).toMatchObject({ calls: [{ label: "get_order_book(BTCUSDT)", status: "error" }] });
+  });
+
+  it("offers undo once per answer that changed the dashboard, and only the latest stays live", async () => {
+    const actionTurn = (id: string) => [
+      done(
+        [
+          { type: "tool_use", id: `${id}a`, name: "open_pair", input: { symbol: "SOLUSDT" } },
+          { type: "tool_use", id: `${id}b`, name: "open_chart", input: {} },
+        ],
+        "tool_use",
+      ),
+    ];
+    const answer = [done([{ type: "text", text: "Done." }], "end_turn")];
+    const { store, restores } = setup([actionTurn("1"), answer, actionTurn("2"), answer]);
+
+    await store.ask("show SOL");
+    const chips = store.getSnapshot().items.find((i) => i.kind === "tools");
+    expect(chips).toMatchObject({ calls: [{ action: true }, { action: true }] });
+    const first = store.getSnapshot().items.find((i) => i.kind === "undo");
+    expect(first).toMatchObject({ status: "available" });
+
+    await store.ask("show SOL again");
+    const undos = store.getSnapshot().items.filter((i) => i.kind === "undo");
+    expect(undos.map((u) => u.kind === "undo" && u.status)).toEqual(["expired", "available"]);
+
+    store.undo(undos[0].id); // expired: does nothing
+    expect(restores).toEqual([]);
+    store.undo(undos[1].id);
+    expect(restores).toEqual([2]); // the second answer's snapshot, taken once for two actions
+    expect(store.getSnapshot().items.filter((i) => i.kind === "undo").at(-1)).toMatchObject({ status: "done" });
+  });
+
+  it("tells the model about an undo with the next question, without showing it in the chat", async () => {
+    const sent: string[] = [];
+    const turns = [
+      [done([{ type: "tool_use", id: "a", name: "open_pair", input: {} }], "tool_use")],
+      [done([{ type: "text", text: "Opened." }], "end_turn")],
+      [done([{ type: "text", text: "Sure." }], "end_turn")],
+    ];
+    let request = 0;
+    const store = new AssistantStore({
+      async *requestTurn(messages) {
+        const last = messages.at(-1)?.content;
+        if (Array.isArray(last) && last[0]?.type === "text") sent.push(last[0].text);
+        for (const event of turns[request++] ?? []) yield event;
+      },
+      runTool: async () => ({ content: "{}", isError: false }),
+      isAction: () => true,
+      captureUndo: () => () => {},
+      schedule: (flush) => flush(),
+    });
+    await store.ask("open SOL");
+    const undo = store.getSnapshot().items.find((i) => i.kind === "undo");
+    store.undo(undo!.id);
+    await store.ask("thanks");
+    expect(sent[1]).toMatch(/^\[Pulse note: the user pressed Undo.*\]\n\nthanks$/);
+    expect(store.getSnapshot().items.filter((i) => i.kind === "question").map((i) => i.kind === "question" && i.text)).toEqual([
+      "open SOL",
+      "thanks",
+    ]);
   });
 
   it("asks for holdings consent once per chat", async () => {

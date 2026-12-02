@@ -14,9 +14,26 @@ export type RowLimit = 50 | 200 | "all";
 export type SortKey = "price" | "change" | "volume";
 export type SortDir = "asc" | "desc";
 
+/** An indicator line drawn over the open pair's chart. */
+export interface ChartOverlay {
+  readonly indicator: "sma" | "ema" | "vwap";
+  readonly period: number;
+}
+
+/** At most this many overlays at once; adding another drops the oldest. */
+export const MAX_OVERLAYS = 3;
+/** At most this many highlighted grid rows. */
+export const MAX_HIGHLIGHTS = 10;
+
 export interface ViewState {
   /** Pair shown in the detail panel, or null when it is closed. */
   readonly selectedSymbol: string | null;
+  /** Full-chart mode for the open pair. Resets when the pair changes. */
+  readonly chartExpanded: boolean;
+  /** Indicator lines on the open pair's chart. Reset when the pair changes. */
+  readonly overlays: readonly ChartOverlay[];
+  /** Grid rows marked by Pulse Assistant. */
+  readonly highlighted: readonly string[];
   readonly portfolio: { readonly open: false } | { readonly open: true; readonly initialAsset: string | null };
   readonly settingsOpen: boolean;
   readonly assistantOpen: boolean;
@@ -42,10 +59,20 @@ export type ViewCommand =
   | { readonly type: "setLimit"; readonly limit: RowLimit }
   /** Column-header click: same key flips direction, new key starts descending. */
   | { readonly type: "toggleSort"; readonly key: SortKey }
-  | { readonly type: "setSort"; readonly key: SortKey; readonly dir: SortDir };
+  | { readonly type: "setSort"; readonly key: SortKey; readonly dir: SortDir }
+  | { readonly type: "setChartExpanded"; readonly expanded: boolean }
+  | { readonly type: "addOverlay"; readonly overlay: ChartOverlay }
+  | { readonly type: "removeOverlay"; readonly overlay: ChartOverlay }
+  | { readonly type: "clearOverlays" }
+  | { readonly type: "setHighlights"; readonly symbols: readonly string[] }
+  /** Put back an earlier state wholesale: the assistant's undo. Panels stay as they are now. */
+  | { readonly type: "restore"; readonly state: ViewState };
 
 export const initialViewState: ViewState = {
   selectedSymbol: null,
+  chartExpanded: false,
+  overlays: [],
+  highlighted: [],
   portfolio: { open: false },
   settingsOpen: false,
   assistantOpen: false,
@@ -65,10 +92,12 @@ export function reduceView(state: ViewState, command: ViewCommand): ViewState {
     case "openPair": {
       const symbol = command.symbol.trim().toUpperCase();
       if (symbol === "" || symbol === state.selectedSymbol) return state;
-      return { ...state, selectedSymbol: symbol };
+      return { ...state, selectedSymbol: symbol, chartExpanded: false, overlays: [] };
     }
     case "closePair":
-      return state.selectedSymbol === null ? state : { ...state, selectedSymbol: null };
+      return state.selectedSymbol === null
+        ? state
+        : { ...state, selectedSymbol: null, chartExpanded: false, overlays: [] };
     case "openPortfolio": {
       const asset = command.asset === null ? null : command.asset.trim().toUpperCase() || null;
       if (state.portfolio.open && state.portfolio.initialAsset === asset) return state;
@@ -98,7 +127,44 @@ export function reduceView(state: ViewState, command: ViewCommand): ViewState {
     case "setSort":
       if (command.key === state.sortKey && command.dir === state.sortDir) return state;
       return { ...state, sortKey: command.key, sortDir: command.dir };
+    case "setChartExpanded":
+      if (state.selectedSymbol === null || command.expanded === state.chartExpanded) return state;
+      return { ...state, chartExpanded: command.expanded };
+    case "addOverlay": {
+      if (state.selectedSymbol === null) return state;
+      if (state.overlays.some((o) => sameOverlay(o, command.overlay))) return state;
+      return { ...state, overlays: [...state.overlays, command.overlay].slice(-MAX_OVERLAYS) };
+    }
+    case "removeOverlay": {
+      const overlays = state.overlays.filter((o) => !sameOverlay(o, command.overlay));
+      return overlays.length === state.overlays.length ? state : { ...state, overlays };
+    }
+    case "clearOverlays":
+      return state.overlays.length === 0 ? state : { ...state, overlays: [] };
+    case "setHighlights": {
+      const symbols = [...new Set(command.symbols.map((s) => s.trim().toUpperCase()).filter((s) => s !== ""))].slice(
+        0,
+        MAX_HIGHLIGHTS,
+      );
+      if (symbols.length === state.highlighted.length && symbols.every((s, i) => s === state.highlighted[i])) {
+        return state;
+      }
+      return { ...state, highlighted: symbols };
+    }
+    case "restore":
+      // Which panels are open stays as it is now: undo puts the view back, it
+      // doesn't pop the assistant or settings closed under the user.
+      return {
+        ...command.state,
+        portfolio: state.portfolio,
+        settingsOpen: state.settingsOpen,
+        assistantOpen: state.assistantOpen,
+      };
   }
+}
+
+function sameOverlay(a: ChartOverlay, b: ChartOverlay): boolean {
+  return a.indicator === b.indicator && a.period === b.period;
 }
 
 /** Holds the current ViewState and notifies subscribers when a command changes it. */
