@@ -10,7 +10,10 @@ describe("FixedWindowLimiter", () => {
     expect(limiter.take("a")).toEqual({ allowed: true, remaining: 0 });
     expect(limiter.take("a")).toEqual({ allowed: false, remaining: 0 });
     expect(limiter.take("b").allowed).toBe(true); // keys are independent
+    limiter.refund("a");
+    expect(limiter.peek("a")).toBe(1);
     now = 1_000;
+    limiter.refund("a"); // expired window: nothing to give back
     expect(limiter.peek("a")).toBe(2);
     expect(limiter.take("a").allowed).toBe(true);
   });

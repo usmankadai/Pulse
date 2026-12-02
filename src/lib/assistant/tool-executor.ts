@@ -139,6 +139,9 @@ export async function executeTool(call: ToolCall, context: ToolContext): Promise
         day_change: round(summary.dayChange, 2),
         day_change_pct: round(summary.dayChangePct, 2),
         unrealized_pnl: round(summary.totalUnrealizedPnl, 2),
+        ...(summary.positions.length === 0 && {
+          note: "No holdings have been added in Pulse's Portfolio panel yet. Holdings are entered by hand; Pulse isn't linked to any exchange account.",
+        }),
         positions: summary.positions.map((p) => ({
           asset: p.asset,
           quantity: p.quantity,
