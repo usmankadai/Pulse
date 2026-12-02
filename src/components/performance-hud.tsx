@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { engineCounters } from "@/lib/engine/metrics";
-import { colors, fonts } from "@/styles/theme";
+import { colors, fonts, tint } from "@/styles/theme";
 
 interface HudSample {
   updatesPerSec: number;
@@ -42,7 +42,7 @@ const Panel = styled.aside`
   z-index: 1000;
   min-width: 200px;
   padding: 10px 14px;
-  background: rgba(10, 11, 13, 0.82);
+  background: ${tint(colors.background, 82)};
   border: 1px solid ${colors.border};
   border-radius: 6px;
   backdrop-filter: blur(4px);

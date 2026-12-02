@@ -14,6 +14,7 @@ import { marketStore } from "@/lib/engine/market-store";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { changePercent } from "@/lib/format";
 import { baseAsset } from "@/lib/portfolio";
+import { useFlashEnabled } from "@/lib/use-settings";
 import { useView } from "@/lib/use-view";
 import { useVirtualRows } from "@/lib/use-virtual-rows";
 import { viewStore, type QuoteFilter, type RowLimit, type SortKey } from "@/lib/view-store";
@@ -193,6 +194,7 @@ export default function MarketGrid({ onSelectSymbol, onRequestPortfolio }: Marke
   useSyncExternalStore(subscribeToPortfolio, getPortfolioVersion, getServerVersion);
   // Filters, sort and the top bar's search all live in viewStore.
   const { query, quote, limit, sortKey, sortDir } = useView();
+  const flashEnabled = useFlashEnabled();
 
   // The persisted book must be in memory before held marks mean anything.
   useEffect(() => {
@@ -289,6 +291,7 @@ export default function MarketGrid({ onSelectSymbol, onRequestPortfolio }: Marke
                   holdable={asset !== null}
                   held={asset !== null && portfolioStore.has(asset)}
                   onToggleHold={handleToggleHold}
+                  flashEnabled={flashEnabled}
                 />
               );
             })}

@@ -18,6 +18,7 @@ export interface ViewState {
   /** Pair shown in the detail panel, or null when it is closed. */
   readonly selectedSymbol: string | null;
   readonly portfolio: { readonly open: false } | { readonly open: true; readonly initialAsset: string | null };
+  readonly settingsOpen: boolean;
   /** Global symbol search; when non-empty it overrides quote filter and limit. */
   readonly query: string;
   readonly quote: QuoteFilter;
@@ -31,6 +32,8 @@ export type ViewCommand =
   | { readonly type: "closePair" }
   | { readonly type: "openPortfolio"; readonly asset: string | null }
   | { readonly type: "closePortfolio" }
+  | { readonly type: "openSettings" }
+  | { readonly type: "closeSettings" }
   | { readonly type: "setQuery"; readonly query: string }
   | { readonly type: "setQuote"; readonly quote: QuoteFilter }
   | { readonly type: "setLimit"; readonly limit: RowLimit }
@@ -41,6 +44,7 @@ export type ViewCommand =
 export const initialViewState: ViewState = {
   selectedSymbol: null,
   portfolio: { open: false },
+  settingsOpen: false,
   query: "",
   quote: "USDT",
   limit: 50,
@@ -68,6 +72,10 @@ export function reduceView(state: ViewState, command: ViewCommand): ViewState {
     }
     case "closePortfolio":
       return state.portfolio.open ? { ...state, portfolio: { open: false } } : state;
+    case "openSettings":
+      return state.settingsOpen ? state : { ...state, settingsOpen: true };
+    case "closeSettings":
+      return state.settingsOpen ? { ...state, settingsOpen: false } : state;
     case "setQuery":
       return command.query === state.query ? state : { ...state, query: command.query };
     case "setQuote":

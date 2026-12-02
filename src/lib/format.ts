@@ -4,6 +4,7 @@
  * cell on every applied frame.
  */
 import type { MiniTickerUpdate } from "./engine/binance-streams";
+import type { TimeZoneSetting } from "./settings-store";
 
 const price2dp = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
@@ -58,36 +59,41 @@ export function changePercent(ticker: MiniTickerUpdate): number {
   return ((ticker.lastPrice - ticker.openPrice) / ticker.openPrice) * 100;
 }
 
-const timeHms = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-});
-
-export function formatTime(msEpoch: number): string {
-  return timeHms.format(msEpoch);
+/** One formatter per time zone setting, built once (see the note at the top). */
+function zoned(options: Intl.DateTimeFormatOptions): Record<TimeZoneSetting, Intl.DateTimeFormat> {
+  return {
+    local: new Intl.DateTimeFormat("en-GB", options),
+    utc: new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }),
+  };
 }
 
-const timeHm = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
+const timeHms = zoned({ hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+/** HH:MM:SS, for the trade tape. */
+export function formatTime(msEpoch: number, zone: TimeZoneSetting = "local"): string {
+  return timeHms[zone].format(msEpoch);
+}
+
+const timeHm = zoned({ hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** HH:MM, for chart axis labels and the hover tooltip. */
-export function formatTimeHm(msEpoch: number): string {
-  return timeHm.format(msEpoch);
+export function formatTimeHm(msEpoch: number, zone: TimeZoneSetting = "local"): string {
+  return timeHm[zone].format(msEpoch);
 }
 
-const dayMonth = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-});
+const dayMonth = zoned({ day: "numeric", month: "short" });
 
 /** "7 Jul" — chart axis labels at day boundaries, tooltip dates. */
-export function formatDayMonth(msEpoch: number): string {
-  return dayMonth.format(msEpoch);
+export function formatDayMonth(msEpoch: number, zone: TimeZoneSetting = "local"): string {
+  return dayMonth[zone].format(msEpoch);
+}
+
+/** Whether a timestamp falls exactly on midnight in the given zone. */
+export function isMidnight(msEpoch: number, zone: TimeZoneSetting = "local"): boolean {
+  const date = new Date(msEpoch);
+  return zone === "utc"
+    ? date.getUTCHours() === 0 && date.getUTCMinutes() === 0
+    : date.getHours() === 0 && date.getMinutes() === 0;
 }
 
 const qtySmall = new Intl.NumberFormat("en-US", {

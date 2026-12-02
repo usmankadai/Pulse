@@ -15,7 +15,8 @@ import { marketStore } from "@/lib/engine/market-store";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { formatPrice, formatQuantity, formatUsd, formatUsdSigned } from "@/lib/format";
 import { computePortfolio, type Holding } from "@/lib/portfolio";
-import { colors, fonts, layout, series, seriesOther } from "@/styles/theme";
+import { useFlashEnabled } from "@/lib/use-settings";
+import { colors, fonts, layout, series, seriesOther, tint } from "@/styles/theme";
 
 // Module-level for stable useSyncExternalStore identities.
 const subMarket = (listener: () => void) => marketStore.subscribe(listener);
@@ -263,7 +264,7 @@ const Tr = styled.div<{ $muted?: boolean }>`
   ${columns};
   height: 40px;
   font-size: 13px;
-  border-bottom: 1px solid rgba(31, 36, 48, 0.6);
+  border-bottom: 1px solid ${tint(colors.border, 60)};
   opacity: ${(p) => (p.$muted ? 0.55 : 1)};
 `;
 
@@ -351,7 +352,7 @@ const IconButton = styled.button`
   color: ${colors.textDim};
 
   &:hover {
-    color: ${colors.down};
+    color: ${colors.danger};
   }
 `;
 
@@ -471,16 +472,17 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
   );
 
   // Tick-flash the total value so live revaluation is visible (grid convention).
+  const flashEnabled = useFlashEnabled();
   const prevTotal = useRef(summary.totalValue);
   const [flash, setFlash] = useState<Flash>(null);
   useEffect(() => {
     const prev = prevTotal.current;
     prevTotal.current = summary.totalValue;
-    if (summary.totalValue === prev) return;
+    if (summary.totalValue === prev || !flashEnabled) return;
     setFlash(summary.totalValue > prev ? "up" : "down");
     const timer = setTimeout(() => setFlash(null), 400);
     return () => clearTimeout(timer);
-  }, [summary.totalValue]);
+  }, [summary.totalValue, flashEnabled]);
 
   const startEditing = useCallback(() => {
     setDraft(draftFromStore());

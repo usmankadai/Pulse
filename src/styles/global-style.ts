@@ -1,9 +1,11 @@
 "use client";
 
 import { createGlobalStyle } from "styled-components";
-import { colors, fonts } from "./theme";
+import { colors, fonts, themeCss } from "./theme";
 
 export const GlobalStyle = createGlobalStyle`
+  ${themeCss()}
+
   *,
   *::before,
   *::after {

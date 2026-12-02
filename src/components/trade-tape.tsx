@@ -8,6 +8,7 @@
 import styled from "styled-components";
 import type { PairFeed } from "@/lib/engine/pair-feed";
 import { formatPrice, formatQuantity, formatTime } from "@/lib/format";
+import { useSettings } from "@/lib/use-settings";
 import { useVirtualRows } from "@/lib/use-virtual-rows";
 import { colors, fonts } from "@/styles/theme";
 
@@ -83,6 +84,7 @@ const Empty = styled.p`
 
 export default function TradeTape({ feed }: { feed: PairFeed }) {
   const count = feed.trades.size;
+  const { timeZone } = useSettings();
   const { containerRef, onScroll, start, end, totalHeight } = useVirtualRows(count, ROW_HEIGHT, 8);
 
   const rows = [];
@@ -91,7 +93,7 @@ export default function TradeTape({ feed }: { feed: PairFeed }) {
     if (!trade) continue;
     rows.push(
       <Row key={trade.tradeId} $buy={!trade.isBuyerMaker} style={{ top: i * ROW_HEIGHT }}>
-        <time>{formatTime(trade.tradeTime)}</time>
+        <time>{formatTime(trade.tradeTime, timeZone)}</time>
         <span>{formatPrice(trade.price)}</span>
         <span>{formatQuantity(trade.quantity)}</span>
       </Row>,

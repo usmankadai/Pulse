@@ -66,7 +66,7 @@ const Row = styled.p`
 const Status = styled.p<{ $ok: boolean }>`
   margin: 16px 0 0;
   font-size: 14px;
-  color: ${(p) => (p.$ok ? colors.up : colors.down)};
+  color: ${(p) => (p.$ok ? colors.ok : colors.danger)};
 `;
 
 export default function ConnectivityPage() {

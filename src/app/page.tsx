@@ -7,11 +7,15 @@ import MarketGrid from "@/components/market-grid";
 import PairDetail from "@/components/pair-detail";
 import PerformanceHud from "@/components/performance-hud";
 import PortfolioPanel from "@/components/portfolio-panel";
+import SettingsPanel from "@/components/settings-panel";
+import { applyAppearance } from "@/lib/appearance";
 import { marketStore } from "@/lib/engine/market-store";
+import { settingsStore } from "@/lib/settings-store";
 import { useConnectionState } from "@/lib/use-connection-state";
+import { useSettings } from "@/lib/use-settings";
 import { useView } from "@/lib/use-view";
 import { viewStore } from "@/lib/view-store";
-import { colors, fonts, layout } from "@/styles/theme";
+import { colors, fonts, layout, tint } from "@/styles/theme";
 
 /**
  * Full-bleed up to 1440px, then centered with a frame border: ultra-wide
@@ -87,7 +91,7 @@ const SearchInput = styled.input`
   }
 `;
 
-const PortfolioButton = styled.button`
+const TopBarButton = styled.button`
   align-self: center;
   font-family: ${fonts.mono};
   font-size: 12px;
@@ -114,9 +118,8 @@ const DegradedBanner = styled.div<{ $level: "warn" | "down" }>`
   padding: 5px 16px;
   font-family: ${fonts.mono};
   font-size: 12px;
-  color: ${(p) => (p.$level === "warn" ? colors.warn : colors.down)};
-  background: ${(p) =>
-    p.$level === "warn" ? "rgba(240, 185, 11, 0.10)" : "rgba(246, 70, 93, 0.10)"};
+  color: ${(p) => (p.$level === "warn" ? colors.warn : colors.danger)};
+  background: ${(p) => tint(p.$level === "warn" ? colors.warn : colors.danger, 10)};
   border-top: 1px solid ${colors.border};
   border-bottom: 1px solid ${colors.border};
 `;
@@ -156,13 +159,26 @@ export default function Home() {
     () => viewStore.dispatch({ type: "closePortfolio" }),
     [],
   );
+  const handleSettingsClose = useCallback(() => viewStore.dispatch({ type: "closeSettings" }), []);
+  const settings = useSettings();
   const connection = useConnectionState();
   // "connecting" isn't degraded: there's no data on screen yet to mistrust.
   const degraded = connection === "stale" || connection === "reconnecting";
 
   useEffect(() => {
     marketStore.start();
+    settingsStore.load();
+    // Defaults apply once, when Pulse opens; later changes to them leave the current view alone.
+    const { defaultQuote, defaultLimit } = settingsStore.getSnapshot();
+    viewStore.dispatch({ type: "setQuote", quote: defaultQuote });
+    viewStore.dispatch({ type: "setLimit", limit: defaultLimit });
   }, []);
+
+  // Keep <html>'s theme attributes in step with the settings (the boot script
+  // set them before paint; this follows later changes).
+  useEffect(() => {
+    applyAppearance(document.documentElement, settings);
+  }, [settings]);
 
   // Terminal convention: "/" focuses search from anywhere on the page.
   useEffect(() => {
@@ -194,12 +210,18 @@ export default function Home() {
           aria-label="Search symbols"
           spellCheck={false}
         />
-        <PortfolioButton
+        <TopBarButton
           onClick={() => viewStore.dispatch({ type: "openPortfolio", asset: null })}
           aria-label="Open portfolio"
         >
           ◑ Portfolio
-        </PortfolioButton>
+        </TopBarButton>
+        <TopBarButton
+          onClick={() => viewStore.dispatch({ type: "openSettings" })}
+          aria-label="Open settings"
+        >
+          Settings
+        </TopBarButton>
         <StatusSlot>
           <ConnectionStatus state={connection} />
         </StatusSlot>
@@ -233,7 +255,9 @@ export default function Home() {
           />
         )}
       </DataArea>
-      <PerformanceHud />
+      {/* Outside DataArea: settings hold no market data, so they never dim. */}
+      {view.settingsOpen && <SettingsPanel onClose={handleSettingsClose} />}
+      {settings.showHud && <PerformanceHud />}
     </Shell>
   );
 }

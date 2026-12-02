@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
+import { appearanceBootScript, DEFAULT_THEME_ATTRIBUTES } from "@/lib/appearance";
 import StyledComponentsRegistry from "@/lib/styled-components-registry";
 import { GlobalStyle } from "@/styles/global-style";
 
@@ -38,8 +40,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    // suppressHydrationWarning: the boot script may change data-theme and
+    // data-direction before React hydrates, which is intended.
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable}`}
+      {...DEFAULT_THEME_ATTRIBUTES}
+      suppressHydrationWarning
+    >
       <body>
+        {/* beforeInteractive: Next injects it into <head> and runs it before
+            hydration, so the saved theme applies before first paint. */}
+        <Script id="appearance-boot" strategy="beforeInteractive">
+          {appearanceBootScript}
+        </Script>
         <StyledComponentsRegistry>
           <GlobalStyle />
           {children}
