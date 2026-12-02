@@ -190,4 +190,6 @@ export const layout = {
      panel aligns to the same frame so overlays track the app, not the
      window (full-chart mode deliberately escapes to the whole window). */
   maxAppWidth: "1440px",
+  /** Pulse Assistant's docked column. A number: the HUD offsets by it. */
+  assistantWidthPx: 380,
 };

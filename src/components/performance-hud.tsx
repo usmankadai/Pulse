@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { engineCounters } from "@/lib/engine/metrics";
-import { colors, fonts, tint } from "@/styles/theme";
+import { colors, fonts, layout, tint } from "@/styles/theme";
 
 interface HudSample {
   updatesPerSec: number;
@@ -35,9 +35,17 @@ function readHeapMb(): number | null {
   return perf.memory ? perf.memory.usedJSHeapSize / (1024 * 1024) : null;
 }
 
-const Panel = styled.aside`
+/**
+ * With the assistant open, the HUD moves left of its column so it never
+ * covers the composer. The column sits at the app frame's right edge, which
+ * is inset from the window by half the spare width above maxAppWidth.
+ */
+const Panel = styled.aside<{ $besideAssistant: boolean }>`
   position: fixed;
-  right: 16px;
+  right: ${(p) =>
+    p.$besideAssistant
+      ? `calc(max(0px, (100vw - ${layout.maxAppWidth}) / 2) + ${layout.assistantWidthPx + 16}px)`
+      : "16px"};
   bottom: 16px;
   z-index: 1000;
   min-width: 200px;
@@ -74,7 +82,7 @@ const Value = styled.span`
   font-variant-numeric: tabular-nums;
 `;
 
-export default function PerformanceHud() {
+export default function PerformanceHud({ besideAssistant }: { besideAssistant: boolean }) {
   const [sample, setSample] = useState<HudSample>({
     updatesPerSec: 0,
     peakUpdatesPerSec: 0,
@@ -121,7 +129,7 @@ export default function PerformanceHud() {
   }, []);
 
   return (
-    <Panel>
+    <Panel $besideAssistant={besideAssistant}>
       <Row>
         <Label>updates/sec</Label>
         <Value>{sample.updatesPerSec.toLocaleString("en-US")}</Value>

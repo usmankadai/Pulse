@@ -10,6 +10,7 @@ export const THEMES = ["system", "dark", "light"] as const;
 export const DIRECTIONS = ["green-red", "blue-orange", "red-green"] as const;
 export const FLASH_MODES = ["system", "on", "off"] as const;
 export const TIME_ZONES = ["local", "utc"] as const;
+export const HOLDINGS_ACCESS = ["ask", "never"] as const;
 
 export type ThemeSetting = (typeof THEMES)[number];
 /** Colour pair for price direction: up/down. "red-green" is red up (East Asian convention). */
@@ -17,6 +18,8 @@ export type DirectionSetting = (typeof DIRECTIONS)[number];
 /** "system" follows prefers-reduced-motion. */
 export type FlashSetting = (typeof FLASH_MODES)[number];
 export type TimeZoneSetting = (typeof TIME_ZONES)[number];
+/** Whether Pulse Assistant may read portfolio holdings: ask once per chat, or never. */
+export type HoldingsAccessSetting = (typeof HOLDINGS_ACCESS)[number];
 
 export interface Settings {
   readonly theme: ThemeSetting;
@@ -27,6 +30,8 @@ export interface Settings {
   readonly defaultLimit: RowLimit;
   readonly timeZone: TimeZoneSetting;
   readonly showHud: boolean;
+  readonly assistantEnabled: boolean;
+  readonly holdingsAccess: HoldingsAccessSetting;
 }
 
 export const SETTINGS_STORAGE_KEY = "pulse.settings.v1";
@@ -39,6 +44,8 @@ export const defaultSettings: Settings = {
   defaultLimit: 50,
   timeZone: "local",
   showHud: true,
+  assistantEnabled: true,
+  holdingsAccess: "ask",
 };
 
 function pick<T>(allowed: readonly T[], value: unknown, fallback: T): T {
@@ -58,6 +65,9 @@ export function sanitizeSettings(raw: unknown): Settings {
     defaultLimit: pick<RowLimit>([50, 200, "all"], r.defaultLimit, defaultSettings.defaultLimit),
     timeZone: pick(TIME_ZONES, r.timeZone, defaultSettings.timeZone),
     showHud: typeof r.showHud === "boolean" ? r.showHud : defaultSettings.showHud,
+    assistantEnabled:
+      typeof r.assistantEnabled === "boolean" ? r.assistantEnabled : defaultSettings.assistantEnabled,
+    holdingsAccess: pick(HOLDINGS_ACCESS, r.holdingsAccess, defaultSettings.holdingsAccess),
   };
 }
 

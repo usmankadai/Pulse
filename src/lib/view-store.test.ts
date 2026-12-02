@@ -36,6 +36,13 @@ describe("reduceView", () => {
     expect(reduceView(initialViewState, { type: "closeSettings" })).toBe(initialViewState);
   });
 
+  it("toggles and closes the assistant", () => {
+    const open = reduceView(initialViewState, { type: "toggleAssistant" });
+    expect(open.assistantOpen).toBe(true);
+    expect(reduceView(open, { type: "toggleAssistant" }).assistantOpen).toBe(false);
+    expect(reduceView(initialViewState, { type: "closeAssistant" })).toBe(initialViewState);
+  });
+
   it("keeps the pair and the portfolio independent", () => {
     let state = reduceView(initialViewState, { type: "openPair", symbol: "ETHUSDT" });
     state = reduceView(state, { type: "openPortfolio", asset: null });

@@ -13,7 +13,7 @@ import KlineChart from "./kline-chart";
 import OrderBook from "./order-book";
 import TradeTape from "./trade-tape";
 import { marketStore } from "@/lib/engine/market-store";
-import { PairFeed } from "@/lib/engine/pair-feed";
+import { pairFeeds } from "@/lib/engine/pair-feed-registry";
 import { changePercent, formatPrice } from "@/lib/format";
 import { colors, fonts, layout } from "@/styles/theme";
 
@@ -139,13 +139,12 @@ interface PairDetailProps {
 }
 
 export default function PairDetail({ symbol, onClose }: PairDetailProps) {
-  const [feed] = useState(() => new PairFeed(symbol));
+  // Shared with the assistant's tools: if it is already reading this pair,
+  // the panel reuses those streams instead of opening them again.
+  const [feed] = useState(() => pairFeeds.feedFor(symbol));
   const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => {
-    feed.start();
-    return () => feed.stop();
-  }, [feed]);
+  useEffect(() => pairFeeds.retain(feed), [feed]);
 
   useSyncExternalStore(
     useCallback((listener: () => void) => feed.subscribe(listener), [feed]),
