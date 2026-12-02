@@ -12,7 +12,7 @@ import Sparkline from "./sparkline";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
 import type { RingBuffer } from "@/lib/engine/ring-buffer";
 import { changePercent, formatPrice, formatVolume } from "@/lib/format";
-import { colors, fonts } from "@/styles/theme";
+import { colors, fonts, tint } from "@/styles/theme";
 
 export const ROW_HEIGHT = 36;
 
@@ -67,7 +67,7 @@ export const gridColumns = css`
       margin-left: -16px;
       padding-left: 16px;
       background: ${colors.background};
-      box-shadow: 12px 0 12px -6px rgba(10, 11, 13, 0.9);
+      box-shadow: 12px 0 12px -6px ${tint(colors.background, 90)};
     }
   }
 `;
@@ -84,7 +84,7 @@ const Row = styled.div<{ $flash: Flash }>`
   ${gridColumns};
   align-items: center;
   padding: 0 16px;
-  border-bottom: 1px solid rgba(31, 36, 48, 0.6);
+  border-bottom: 1px solid ${tint(colors.border, 60)};
   font-family: ${fonts.mono};
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -93,9 +93,9 @@ const Row = styled.div<{ $flash: Flash }>`
      Softer alpha than a single cell would use — it covers the full width. */
   background: ${(p) =>
     p.$flash === "up"
-      ? "rgba(46, 189, 133, 0.10)"
+      ? tint(colors.up, 10)
       : p.$flash === "down"
-        ? "rgba(246, 70, 93, 0.10)"
+        ? tint(colors.down, 10)
         : "transparent"};
   transition: ${(p) => (p.$flash ? "none" : `background ${FLASH_MS}ms ease-out`)};
 
@@ -105,12 +105,16 @@ const Row = styled.div<{ $flash: Flash }>`
 
   /* The pinned symbol cell (see gridColumns) needs an opaque background to
      mask content scrolling beneath it, which would hide the row's flash
-     tint — so it gets the tint pre-blended into an opaque color instead:
-     #0a0b0d + 10% of up/down. Same flash-on/fade-off timing as the row. */
+     tint — so it gets the tint blended into an opaque color instead:
+     the background + 10% of up/down. Same flash-on/fade-off timing as the row. */
   @media (max-width: 700px) {
     & > :first-child {
       background: ${(p) =>
-        p.$flash === "up" ? "rgb(14, 29, 25)" : p.$flash === "down" ? "rgb(34, 17, 21)" : colors.background};
+        p.$flash === "up"
+          ? tint(colors.up, 10, colors.background)
+          : p.$flash === "down"
+            ? tint(colors.down, 10, colors.background)
+            : colors.background};
       transition: ${(p) => (p.$flash ? "none" : `background ${FLASH_MS}ms ease-out`)};
     }
 
@@ -158,8 +162,8 @@ const HoldButton = styled.button<{ $held: boolean }>`
   border-radius: 4px;
   font-size: 12px;
   line-height: 1;
-  border: 1px solid ${(p) => (p.$held ? colors.up : colors.border)};
-  color: ${(p) => (p.$held ? colors.up : colors.textDim)};
+  border: 1px solid ${(p) => (p.$held ? colors.ok : colors.border)};
+  color: ${(p) => (p.$held ? colors.ok : colors.textDim)};
   opacity: ${(p) => (p.$held ? 1 : 0)};
   transition: opacity 120ms ease;
 
@@ -194,20 +198,31 @@ interface MarketRowProps {
   /** Whether the base asset is currently in the portfolio. */
   held: boolean;
   onToggleHold: (symbol: string) => void;
+  /** Price-change flashes; off by setting or reduced motion. */
+  flashEnabled: boolean;
 }
 
-function MarketRowInner({ ticker, history, top, onSelect, holdable, held, onToggleHold }: MarketRowProps) {
+function MarketRowInner({
+  ticker,
+  history,
+  top,
+  onSelect,
+  holdable,
+  held,
+  onToggleHold,
+  flashEnabled,
+}: MarketRowProps) {
   const prevPrice = useRef(ticker.lastPrice);
   const [flash, setFlash] = useState<Flash>(null);
 
   useEffect(() => {
     const prev = prevPrice.current;
     prevPrice.current = ticker.lastPrice;
-    if (ticker.lastPrice === prev) return;
+    if (ticker.lastPrice === prev || !flashEnabled) return;
     setFlash(ticker.lastPrice > prev ? "up" : "down");
     const timer = setTimeout(() => setFlash(null), FLASH_MS);
     return () => clearTimeout(timer);
-  }, [ticker.lastPrice]);
+  }, [ticker.lastPrice, flashEnabled]);
 
   const change = changePercent(ticker);
   return (

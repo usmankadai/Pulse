@@ -12,9 +12,9 @@ import { colors, fonts } from "@/styles/theme";
 const STATE_META: Record<ConnectionState, { color: string; label: string }> = {
   idle: { color: colors.textDim, label: "idle" },
   connecting: { color: colors.accent, label: "connecting…" },
-  connected: { color: colors.up, label: "live" },
+  connected: { color: colors.ok, label: "live" },
   reconnecting: { color: colors.warn, label: "reconnecting…" },
-  stale: { color: colors.down, label: "stale" },
+  stale: { color: colors.danger, label: "stale" },
 };
 
 const Wrap = styled.span`

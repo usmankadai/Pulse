@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef } from "react";
 import styled from "styled-components";
-import { colors } from "@/styles/theme";
+import { useCanvasPalette } from "@/lib/canvas-palette";
 
 export interface DonutSlice {
   asset: string;
@@ -52,6 +52,7 @@ export default function AllocationDonut({
   children?: React.ReactNode;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const palette = useCanvasPalette();
 
   // No dependency array: repaint after every render. The parent panel only
   // re-renders on an applied frame, so this tracks the live weights.
@@ -83,7 +84,7 @@ export default function AllocationDonut({
     const drawable = slices.filter((s) => s.weight > 0);
     if (drawable.length === 0) {
       // Empty book: a recessive track ring so the widget still reads as a donut.
-      ctx.strokeStyle = colors.border;
+      ctx.strokeStyle = palette.border;
       ctx.lineWidth = thickness;
       ctx.beginPath();
       ctx.arc(cx, cy, midR, 0, Math.PI * 2);

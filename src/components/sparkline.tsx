@@ -8,7 +8,7 @@
 import { useEffect, useRef } from "react";
 import styled from "styled-components";
 import type { RingBuffer } from "@/lib/engine/ring-buffer";
-import { colors } from "@/styles/theme";
+import { useCanvasPalette } from "@/lib/canvas-palette";
 
 const Canvas = styled.canvas`
   display: block;
@@ -20,6 +20,8 @@ const V_PAD = 3; // keep the stroke inside the canvas at min/max
 
 export default function Sparkline({ history }: { history: RingBuffer<number> | undefined }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // A theme change re-renders this component, and the effect below redraws.
+  const palette = useCanvasPalette();
 
   // No dependency array: redraw after every render. The parent row is
   // memoized and only re-renders when its ticker changes, so this runs at
@@ -51,7 +53,7 @@ export default function Sparkline({ history }: { history: RingBuffer<number> | u
     }
     const range = max - min;
 
-    ctx.strokeStyle = prices[prices.length - 1] >= prices[0] ? colors.up : colors.down;
+    ctx.strokeStyle = prices[prices.length - 1] >= prices[0] ? palette.up : palette.down;
     ctx.lineWidth = 1;
     ctx.beginPath();
     const stepX = width / (prices.length - 1);

@@ -11,7 +11,7 @@ import { memo } from "react";
 import styled from "styled-components";
 import type { DepthLevel, DepthUpdate } from "@/lib/engine/binance-streams";
 import { formatPrice, formatQuantity } from "@/lib/format";
-import { colors, fonts } from "@/styles/theme";
+import { colors, fonts, tint } from "@/styles/theme";
 
 const Wrap = styled.div`
   display: flex;
@@ -74,7 +74,7 @@ const Bar = styled.div<{ $side: "bid" | "ask" }>`
   top: 1px;
   bottom: 1px;
   ${(p) => (p.$side === "bid" ? "right: 0;" : "left: 0;")}
-  background: ${(p) => (p.$side === "bid" ? "rgba(46, 189, 133, 0.10)" : "rgba(246, 70, 93, 0.10)")};
+  background: ${(p) => tint(p.$side === "bid" ? colors.up : colors.down, 10)};
 `;
 
 const Empty = styled.p`

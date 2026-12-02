@@ -28,6 +28,14 @@ describe("reduceView", () => {
     expect(reduceView(withAsset, { type: "closePortfolio" }).portfolio).toEqual({ open: false });
   });
 
+  it("opens and closes settings, ignoring repeats", () => {
+    const open = reduceView(initialViewState, { type: "openSettings" });
+    expect(open.settingsOpen).toBe(true);
+    expect(reduceView(open, { type: "openSettings" })).toBe(open);
+    expect(reduceView(open, { type: "closeSettings" }).settingsOpen).toBe(false);
+    expect(reduceView(initialViewState, { type: "closeSettings" })).toBe(initialViewState);
+  });
+
   it("keeps the pair and the portfolio independent", () => {
     let state = reduceView(initialViewState, { type: "openPair", symbol: "ETHUSDT" });
     state = reduceView(state, { type: "openPortfolio", asset: null });

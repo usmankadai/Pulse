@@ -22,7 +22,10 @@ import {
   type ChartView,
 } from "@/lib/chart-view";
 import type { PairFeed } from "@/lib/engine/pair-feed";
-import { formatDayMonth, formatPrice, formatQuantity, formatTimeHm } from "@/lib/format";
+import { formatDayMonth, formatPrice, formatQuantity, formatTimeHm, isMidnight } from "@/lib/format";
+import type { TimeZoneSetting } from "@/lib/settings-store";
+import { useSettings } from "@/lib/use-settings";
+import { useCanvasPalette, withAlpha } from "@/lib/canvas-palette";
 import { colors, fonts } from "@/styles/theme";
 
 const DEFAULT_VISIBLE = 180; // 3h of 1m candles on open
@@ -81,11 +84,8 @@ interface Hover {
 }
 
 /** Day boundaries label as "7 Jul", everything else as HH:MM. */
-function timeAxisLabel(msEpoch: number): string {
-  const date = new Date(msEpoch);
-  return date.getHours() === 0 && date.getMinutes() === 0
-    ? formatDayMonth(msEpoch)
-    : formatTimeHm(msEpoch);
+function timeAxisLabel(msEpoch: number, zone: TimeZoneSetting): string {
+  return isMidnight(msEpoch, zone) ? formatDayMonth(msEpoch, zone) : formatTimeHm(msEpoch, zone);
 }
 
 export type ChartVariant = "area" | "candles";
@@ -97,6 +97,9 @@ interface KlineChartProps {
 
 export default function KlineChart({ feed, variant = "candles" }: KlineChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Canvas can't read var(); a theme change re-renders and the paint effect redraws.
+  const palette = useCanvasPalette();
+  const { timeZone } = useSettings();
   const [view, setView] = useState<ChartView>({
     candlesVisible: DEFAULT_VISIBLE,
     anchorOpenTime: null,
@@ -361,7 +364,7 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
     const priceBottom =
       variant === "area" ? height - TIME_AXIS_HEIGHT - 6 : height * PRICE_AREA;
     const trendColor =
-      visible[visible.length - 1].close >= visible[0].close ? colors.up : colors.down;
+      visible[visible.length - 1].close >= visible[0].close ? palette.up : palette.down;
     const y = (price: number) => V_PAD + ((max - price) / range) * (priceBottom - 2 * V_PAD);
     const priceAt = (yPx: number) => max - ((yPx - V_PAD) / (priceBottom - 2 * V_PAD)) * range;
     const volumeTop = priceBottom + 6;
@@ -379,12 +382,12 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
     ctx.textBaseline = "middle";
     for (let price = Math.ceil(min / step) * step; price <= max; price += step) {
       const gy = y(price);
-      ctx.strokeStyle = "rgba(31, 36, 48, 0.55)";
+      ctx.strokeStyle = withAlpha(palette.border, 0.55);
       ctx.beginPath();
       ctx.moveTo(0, gy);
       ctx.lineTo(plotWidth, gy);
       ctx.stroke();
-      ctx.fillStyle = colors.textDim;
+      ctx.fillStyle = palette.textDim;
       ctx.fillText(formatPrice(price), plotWidth + 6, gy);
     }
 
@@ -392,7 +395,7 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
       for (let i = 0; i < visible.length; i++) {
         const k = visible[i];
         const x = i * slotWidth + slotWidth / 2;
-        const color = k.close >= k.open ? colors.up : colors.down;
+        const color = k.close >= k.open ? palette.up : palette.down;
 
         // wick
         ctx.strokeStyle = color;
@@ -428,9 +431,9 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
       const gradient = ctx.createLinearGradient(0, V_PAD, 0, priceBottom);
       gradient.addColorStop(
         0,
-        trendColor === colors.up ? "rgba(46, 189, 133, 0.22)" : "rgba(246, 70, 93, 0.22)",
+        withAlpha(trendColor, 0.22),
       );
-      gradient.addColorStop(1, "rgba(10, 11, 13, 0)");
+      gradient.addColorStop(1, withAlpha(palette.background, 0));
       tracePath();
       ctx.lineTo(pointX(visible.length - 1), priceBottom);
       ctx.lineTo(pointX(0), priceBottom);
@@ -457,10 +460,10 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
     for (let i = 0; i < visible.length; i++) {
       const x = i * slotWidth + slotWidth / 2;
       if ((startIdx + i) % labelEvery === 0 && x < plotWidth - 24) {
-        ctx.fillStyle = colors.textDim;
+        ctx.fillStyle = palette.textDim;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText(timeAxisLabel(visible[i].openTime), x, height - 2);
+        ctx.fillText(timeAxisLabel(visible[i].openTime, timeZone), x, height - 2);
       }
     }
 
@@ -468,15 +471,15 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
     if (view.anchorOpenTime === null) {
       const last = visible[visible.length - 1];
       const lastY = y(last.close);
-      const color = last.close >= last.open ? colors.up : colors.down;
-      ctx.strokeStyle = colors.border;
+      const color = last.close >= last.open ? palette.up : palette.down;
+      ctx.strokeStyle = palette.border;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(0, lastY);
       ctx.lineTo(plotWidth, lastY);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = colors.surface;
+      ctx.fillStyle = palette.surface;
       ctx.fillRect(plotWidth, lastY - 8, AXIS_WIDTH, 16);
       ctx.fillStyle = color;
       ctx.textAlign = "left";
@@ -491,7 +494,7 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
         const k = visible[idx];
         const cx = idx * slotWidth + slotWidth / 2;
 
-        ctx.strokeStyle = colors.textDim;
+        ctx.strokeStyle = palette.textDim;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(cx, 0);
@@ -512,17 +515,17 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
           ctx.arc(cx, dotY, 3.5, 0, Math.PI * 2);
           ctx.fillStyle = trendColor;
           ctx.fill();
-          ctx.fillStyle = colors.surface;
+          ctx.fillStyle = palette.surface;
           ctx.fillRect(plotWidth, dotY - 8, AXIS_WIDTH, 16);
-          ctx.fillStyle = colors.textPrimary;
+          ctx.fillStyle = palette.textPrimary;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
           ctx.fillText(formatPrice(k.close), plotWidth + 6, dotY);
         } else if (hover.y <= priceBottom) {
           // exact price under the horizontal crosshair, in the gutter
-          ctx.fillStyle = colors.surface;
+          ctx.fillStyle = palette.surface;
           ctx.fillRect(plotWidth, hover.y - 8, AXIS_WIDTH, 16);
-          ctx.fillStyle = colors.textPrimary;
+          ctx.fillStyle = palette.textPrimary;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
           ctx.fillText(formatPrice(priceAt(hover.y)), plotWidth + 6, hover.y);
@@ -536,26 +539,26 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
                 ["price", formatPrice(k.close), trendColor],
                 [
                   "time",
-                  `${formatDayMonth(k.openTime)} ${formatTimeHm(k.openTime)}`,
-                  colors.textPrimary,
+                  `${formatDayMonth(k.openTime, timeZone)} ${formatTimeHm(k.openTime, timeZone)}`,
+                  palette.textPrimary,
                 ],
               ]
             : [
                 [
                   "time",
-                  `${formatDayMonth(k.openTime)} ${formatTimeHm(k.openTime)}`,
-                  colors.textPrimary,
+                  `${formatDayMonth(k.openTime, timeZone)} ${formatTimeHm(k.openTime, timeZone)}`,
+                  palette.textPrimary,
                 ],
-                ["open", formatPrice(k.open), colors.textPrimary],
-                ["high", formatPrice(k.high), colors.textPrimary],
-                ["low", formatPrice(k.low), colors.textPrimary],
-                ["close", formatPrice(k.close), colors.textPrimary],
+                ["open", formatPrice(k.open), palette.textPrimary],
+                ["high", formatPrice(k.high), palette.textPrimary],
+                ["low", formatPrice(k.low), palette.textPrimary],
+                ["close", formatPrice(k.close), palette.textPrimary],
                 [
                   "chg",
                   `${changePct > 0 ? "+" : ""}${changePct.toFixed(2)}%`,
-                  changePct >= 0 ? colors.up : colors.down,
+                  changePct >= 0 ? palette.up : palette.down,
                 ],
-                ["vol", formatQuantity(k.volume), colors.textPrimary],
+                ["vol", formatQuantity(k.volume), palette.textPrimary],
               ];
         const lineHeight = 14;
         const padding = 8;
@@ -572,14 +575,14 @@ export default function KlineChart({ feed, variant = "candles" }: KlineChartProp
           height - boxHeight - TIME_AXIS_HEIGHT - 2,
         );
 
-        ctx.fillStyle = "rgba(10, 11, 13, 0.92)";
-        ctx.strokeStyle = colors.border;
+        ctx.fillStyle = withAlpha(palette.background, 0.92);
+        ctx.strokeStyle = palette.border;
         ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
         ctx.strokeRect(boxX + 0.5, boxY + 0.5, boxWidth - 1, boxHeight - 1);
         ctx.textBaseline = "top";
         lines.forEach(([label, value, color], i) => {
           const lineY = boxY + padding + i * lineHeight;
-          ctx.fillStyle = colors.textSecondary;
+          ctx.fillStyle = palette.textSecondary;
           ctx.textAlign = "left";
           ctx.fillText(label, boxX + padding, lineY);
           ctx.fillStyle = color;
