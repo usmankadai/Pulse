@@ -6,7 +6,7 @@
  * view (hand-rolled fixed-height virtualisation — with "All" selected there
  * are 2,000+ rows and the DOM holds only the ~30 visible).
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import MarketRow, { GRID_MIN_WIDTH, gridColumns, ROW_HEIGHT } from "./market-row";
 import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
@@ -14,19 +14,17 @@ import { marketStore } from "@/lib/engine/market-store";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { changePercent } from "@/lib/format";
 import { baseAsset } from "@/lib/portfolio";
+import { useView } from "@/lib/use-view";
 import { useVirtualRows } from "@/lib/use-virtual-rows";
+import { viewStore, type QuoteFilter, type RowLimit, type SortKey } from "@/lib/view-store";
 import { colors, fonts } from "@/styles/theme";
 
-type SortKey = "price" | "change" | "volume";
-type SortDir = "asc" | "desc";
-type RowLimit = 50 | 200 | "all";
-/**
+/*
  * Sorting raw quote volume across quote currencies is meaningless (37B IDR ≈
- * $2M would top 1.4B USDT), so the grid defaults to USDT-quoted pairs where
- * volumes are directly comparable. The header count still tracks every live
- * symbol.
+ * $2M would top 1.4B USDT), so the grid defaults to USDT-quoted pairs (see
+ * initialViewState) where volumes are directly comparable. The header count
+ * still tracks every live symbol.
  */
-type QuoteFilter = "USDT" | "all";
 
 const OVERSCAN = 6;
 
@@ -180,8 +178,6 @@ const Empty = styled.p`
 
 interface MarketGridProps {
   onSelectSymbol: (symbol: string) => void;
-  /** Global symbol search, owned by the top bar (it overrides local filters). */
-  query: string;
   /**
    * A row's portfolio toggle was pressed: the page opens the portfolio panel
    * for that asset — to size it if new, to review/remove it if already held.
@@ -191,14 +187,12 @@ interface MarketGridProps {
   onRequestPortfolio: (asset: string) => void;
 }
 
-export default function MarketGrid({ onSelectSymbol, query, onRequestPortfolio }: MarketGridProps) {
+export default function MarketGrid({ onSelectSymbol, onRequestPortfolio }: MarketGridProps) {
   const version = useSyncExternalStore(subscribeToStore, getVersion, getServerVersion);
   // Held marks re-render when the book changes (has() reads below are live).
   useSyncExternalStore(subscribeToPortfolio, getPortfolioVersion, getServerVersion);
-  const [sortKey, setSortKey] = useState<SortKey>("volume");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [limit, setLimit] = useState<RowLimit>(50);
-  const [quote, setQuote] = useState<QuoteFilter>("USDT");
+  // Filters, sort and the top bar's search all live in viewStore.
+  const { query, quote, limit, sortKey, sortDir } = useView();
 
   // The persisted book must be in memory before held marks mean anything.
   useEffect(() => {
@@ -231,14 +225,7 @@ export default function MarketGrid({ onSelectSymbol, query, onRequestPortfolio }
     return all.slice(0, limit);
   }, [version, sortKey, sortDir, limit, quote, query]);
 
-  const handleSort = (key: SortKey) => {
-    if (key === sortKey) {
-      setSortDir(sortDir === "desc" ? "asc" : "desc");
-    } else {
-      setSortKey(key);
-      setSortDir("desc");
-    }
-  };
+  const handleSort = (key: SortKey) => viewStore.dispatch({ type: "toggleSort", key });
 
   const arrow = (key: SortKey) => (key === sortKey ? (sortDir === "desc" ? " ▼" : " ▲") : "");
 
@@ -256,14 +243,14 @@ export default function MarketGrid({ onSelectSymbol, query, onRequestPortfolio }
         <Controls>
           <LimitGroup>
             {QUOTES.map(({ label, value }) => (
-              <LimitButton key={label} $active={quote === value} onClick={() => setQuote(value)}>
+              <LimitButton key={label} $active={quote === value} onClick={() => viewStore.dispatch({ type: "setQuote", quote: value })}>
                 {label}
               </LimitButton>
             ))}
           </LimitGroup>
           <LimitGroup>
             {LIMITS.map(({ label, value }) => (
-              <LimitButton key={label} $active={limit === value} onClick={() => setLimit(value)}>
+              <LimitButton key={label} $active={limit === value} onClick={() => viewStore.dispatch({ type: "setLimit", limit: value })}>
                 {label}
               </LimitButton>
             ))}

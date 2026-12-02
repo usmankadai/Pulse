@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import styled from "styled-components";
 import ConnectionStatus from "@/components/connection-status";
 import MarketGrid from "@/components/market-grid";
@@ -9,6 +9,8 @@ import PerformanceHud from "@/components/performance-hud";
 import PortfolioPanel from "@/components/portfolio-panel";
 import { marketStore } from "@/lib/engine/market-store";
 import { useConnectionState } from "@/lib/use-connection-state";
+import { useView } from "@/lib/use-view";
+import { viewStore } from "@/lib/view-store";
 import { colors, fonts, layout } from "@/styles/theme";
 
 /**
@@ -136,22 +138,24 @@ const DataArea = styled.div<{ $degraded: boolean }>`
 `;
 
 export default function Home() {
-  const [selected, setSelected] = useState<string | null>(null);
-  const [portfolioOpen, setPortfolioOpen] = useState(false);
-  // Asset queued by a grid row's + button, consumed by the portfolio panel.
-  const [pendingAsset, setPendingAsset] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  // View state lives in viewStore so non-React callers (the assistant's UI
+  // tools, later) change the dashboard through the same commands as clicks.
+  const view = useView();
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const handleSelect = useCallback((symbol: string) => setSelected(symbol), []);
-  const handleClose = useCallback(() => setSelected(null), []);
-  const handleRequestPortfolio = useCallback((asset: string) => {
-    setPendingAsset(asset);
-    setPortfolioOpen(true);
-  }, []);
-  const handlePortfolioClose = useCallback(() => {
-    setPortfolioOpen(false);
-    setPendingAsset(null);
-  }, []);
+  const handleSelect = useCallback(
+    (symbol: string) => viewStore.dispatch({ type: "openPair", symbol }),
+    [],
+  );
+  const handleClose = useCallback(() => viewStore.dispatch({ type: "closePair" }), []);
+  // A grid row's + button: open the portfolio with that asset queued.
+  const handleRequestPortfolio = useCallback(
+    (asset: string) => viewStore.dispatch({ type: "openPortfolio", asset }),
+    [],
+  );
+  const handlePortfolioClose = useCallback(
+    () => viewStore.dispatch({ type: "closePortfolio" }),
+    [],
+  );
   const connection = useConnectionState();
   // "connecting" isn't degraded: there's no data on screen yet to mistrust.
   const degraded = connection === "stale" || connection === "reconnecting";
@@ -178,11 +182,11 @@ export default function Home() {
         <Sub>real-time crypto market dashboard</Sub>
         <SearchInput
           ref={searchRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          value={view.query}
+          onChange={(e) => viewStore.dispatch({ type: "setQuery", query: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
-              setQuery("");
+              viewStore.dispatch({ type: "setQuery", query: "" });
               e.currentTarget.blur();
             }
           }}
@@ -190,7 +194,10 @@ export default function Home() {
           aria-label="Search symbols"
           spellCheck={false}
         />
-        <PortfolioButton onClick={() => setPortfolioOpen(true)} aria-label="Open portfolio">
+        <PortfolioButton
+          onClick={() => viewStore.dispatch({ type: "openPortfolio", asset: null })}
+          aria-label="Open portfolio"
+        >
           ◑ Portfolio
         </PortfolioButton>
         <StatusSlot>
@@ -208,17 +215,22 @@ export default function Home() {
         </DegradedBanner>
       )}
       <DataArea $degraded={degraded}>
-        <MarketGrid
-          onSelectSymbol={handleSelect}
-          query={query}
-          onRequestPortfolio={handleRequestPortfolio}
-        />
+        <MarketGrid onSelectSymbol={handleSelect} onRequestPortfolio={handleRequestPortfolio} />
         {/* Keyed by symbol: switching pairs remounts with a fresh PairFeed. */}
-        {selected !== null && <PairDetail key={selected} symbol={selected} onClose={handleClose} />}
+        {view.selectedSymbol !== null && (
+          <PairDetail
+            key={view.selectedSymbol}
+            symbol={view.selectedSymbol}
+            onClose={handleClose}
+          />
+        )}
         {/* Inside DataArea so degraded states dim it too: portfolio values are
             derived from the same prices and must not look fresh when stale. */}
-        {portfolioOpen && (
-          <PortfolioPanel initialAsset={pendingAsset} onClose={handlePortfolioClose} />
+        {view.portfolio.open && (
+          <PortfolioPanel
+            initialAsset={view.portfolio.initialAsset}
+            onClose={handlePortfolioClose}
+          />
         )}
       </DataArea>
       <PerformanceHud />
