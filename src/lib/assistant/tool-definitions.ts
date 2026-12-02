@@ -2,7 +2,9 @@
  * The read-only tools Pulse Assistant can call, as sent to the API. Shared by
  * the server route (which fixes the tool list) and the browser (which runs
  * them). Every schema is strict with all fields required, so the API
- * guarantees well-formed input; the browser still checks it before running.
+ * guarantees well-formed input. Strict schemas can't express numeric ranges,
+ * so those live in the descriptions and are enforced by tool-input.ts before
+ * anything runs.
  */
 import type Anthropic from "@anthropic-ai/sdk";
 
@@ -49,7 +51,7 @@ export const toolDefinitions: Anthropic.Beta.BetaTool[] = [
           enum: ["gainers", "losers"],
           description: "For rank_by=change: biggest rises or biggest falls. For volume: highest first either way.",
         },
-        limit: { type: "integer", minimum: 1, maximum: 20 },
+        limit: { type: "integer", description: "How many rows, 1 to 20." },
       },
       required: ["quote", "universe", "rank_by", "direction", "limit"],
     },
@@ -100,7 +102,7 @@ export const toolDefinitions: Anthropic.Beta.BetaTool[] = [
       additionalProperties: false,
       properties: {
         symbol,
-        count: { type: "integer", minimum: 1, maximum: 120 },
+        count: { type: "integer", description: "How many candles, 1 to 120." },
       },
       required: ["symbol", "count"],
     },
@@ -118,9 +120,7 @@ export const toolDefinitions: Anthropic.Beta.BetaTool[] = [
         indicator: { type: "string", enum: ["sma", "ema", "rsi", "vwap"] },
         period: {
           type: "integer",
-          minimum: 2,
-          maximum: 500,
-          description: "Number of 1m candles, e.g. 14 for RSI, 20 for SMA.",
+          description: "Number of 1m candles, 2 to 500, e.g. 14 for RSI, 20 for SMA.",
         },
       },
       required: ["symbol", "indicator", "period"],

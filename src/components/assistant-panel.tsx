@@ -374,17 +374,23 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   // Follow the conversation as it grows, unless the reader has scrolled up.
-  const lastLength = items.length > 0 ? JSON.stringify(items.at(-1)).length : 0;
+  // "Following" is decided when the reader scrolls, not after new content
+  // lands: by then a long answer has already pushed the bottom away.
+  const following = useRef(true);
+  // `items` is a new array on every change, including each frame's text flush.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    if (nearBottom) el.scrollTop = el.scrollHeight;
-  }, [items.length, lastLength]);
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [items]);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  };
 
   const send = (text: string) => {
     if (!live || working || text.trim() === "") return;
     setDraft("");
+    following.current = true;
     void assistantStore.ask(text);
   };
 
@@ -406,7 +412,7 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
         </HeadButton>
       </Head>
 
-      <Scroll ref={scrollRef} aria-live="polite">
+      <Scroll ref={scrollRef} onScroll={onScroll} aria-live="polite">
         {items.length === 0 && (
           <>
             <Intro>

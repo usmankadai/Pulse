@@ -27,6 +27,12 @@ export class FixedWindowLimiter {
     return { allowed: true, remaining: this.limit - window.count };
   }
 
+  /** Give back a unit used in the current window, e.g. when the upstream call failed. */
+  refund(key: string): void {
+    const window = this.windows.get(key);
+    if (window && window.count > 0 && this.now() - window.start < this.windowMs) window.count--;
+  }
+
   /** Remaining units without using one. */
   peek(key: string): number {
     const window = this.windows.get(key);

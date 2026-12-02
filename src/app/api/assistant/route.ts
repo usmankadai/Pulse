@@ -130,10 +130,16 @@ export async function POST(request: Request): Promise<Response> {
           controller.close();
           return;
         }
+        // The question didn't get an answer, so it shouldn't count against the visitor.
+        if (checked.isNewQuestion) questionLimiter.refund(ip);
         const busy =
           error instanceof Anthropic.RateLimitError ||
           (error instanceof Anthropic.APIError && (error.status === 529 || error.status === 503));
-        console.error("assistant upstream error", error instanceof Anthropic.APIError ? error.status : error);
+        // Status and API message only: they never contain the key or the conversation.
+        console.error(
+          "assistant upstream error",
+          error instanceof Anthropic.APIError ? `${error.status} ${error.message}` : error,
+        );
         controller.enqueue(
           line({
             type: "error",
