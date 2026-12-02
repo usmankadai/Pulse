@@ -51,11 +51,15 @@ describe("sanitizeSettings", () => {
       defaultLimit: "all",
       timeZone: "utc",
       showHud: false,
+      assistantEnabled: false,
+      holdingsAccess: "never",
     });
     expect(result.direction).toBe("red-green");
     expect(result.defaultLimit).toBe("all");
     expect(result.timeZone).toBe("utc");
     expect(result.showHud).toBe(false);
+    expect(result.assistantEnabled).toBe(false);
+    expect(result.holdingsAccess).toBe("never");
   });
 });
 

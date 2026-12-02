@@ -448,6 +448,38 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
             </Section>
 
             <Section>
+              <SectionTitle>Pulse Assistant · Powered by Claude</SectionTitle>
+              <Row>
+                <Label id="assistant-label">
+                  Enable Pulse Assistant
+                  <Hint>Hides the Assistant button and ⌘K when off</Hint>
+                </Label>
+                <Switch
+                  role="switch"
+                  aria-checked={settings.assistantEnabled}
+                  aria-labelledby="assistant-label"
+                  $on={settings.assistantEnabled}
+                  onClick={() => update({ assistantEnabled: !settings.assistantEnabled })}
+                />
+              </Row>
+              <Row>
+                <Label>
+                  Access to your holdings
+                  <Hint>Holdings are sent to Claude only when you allow it</Hint>
+                </Label>
+                <SegmentedControl
+                  label="Access to your holdings"
+                  value={settings.holdingsAccess}
+                  options={[
+                    { value: "ask", label: "Ask each chat" },
+                    { value: "never", label: "Never" },
+                  ]}
+                  onChange={(holdingsAccess) => update({ holdingsAccess })}
+                />
+              </Row>
+            </Section>
+
+            <Section>
               <SectionTitle>Data</SectionTitle>
               <Row>
                 <Label>

@@ -11,11 +11,12 @@ A portfolio project proving I can build institutional-grade, high-frequency fina
 - Canvas API for anything that updates more than 10 times per second
 - Playwright for testing
 - Deploys to Vercel
+- `@anthropic-ai/sdk` for Pulse Assistant, used only inside the one server route below
 
 ## Data source
 
 Binance public WebSocket market streams, base endpoint wss://stream.binance.com:9443
-No API key, no auth, no backend, browser connects directly.
+No API key, no auth, no backend, browser connects directly. The assistant reads this same in-browser state; it never fetches market data of its own.
 
 Streams used:
 
@@ -40,8 +41,9 @@ The metric this app displays and that I will quote is "market updates/sec" (indi
 ## Scope: what NOT to build (hard limits)
 
 - No auth, no user accounts, no database, no backend API routes for data
+- One deliberate exception: `POST /api/assistant` proxies Pulse Assistant's calls to Claude, because the API key must stay on the server. It serves no market data. The server fixes the model, system prompt, tool list and `max_tokens`; the client sends only the conversation. It is rate-limited per IP. The agent loop and every tool run in the browser against the existing stores.
 - No trading or order placement of any kind
-- No historical data beyond what the streams provide in-session, with one deliberate exception: a single public REST call (`GET /api/v3/klines`, max 1,000 candles per request) seeds the pair-detail chart with ~16h of 1m candles when it opens (snapshot + stream, the standard charting pattern). No pagination, no other historical data, no backfill infrastructure.
+- No historical data beyond what the streams provide in-session, with one deliberate exception: a single public REST call (`GET /api/v3/klines`, max 1,000 candles per request) seeds a pair's 1m candles (~16h) when its feed starts, which happens when the pair-detail chart opens or when the assistant reads that pair (snapshot + stream, the standard charting pattern). No pagination, no other historical data, no backfill infrastructure.
 - Desktop excellence first. A lightweight responsive pass keeps the app presentable and usable on phones (column-pruned grid, stacked detail panel, touch pan/pinch on the chart); no further mobile-specific work beyond that.
 - No state management library (no Redux/Zustand); the WebSocket manager + subscriptions + rAF batching IS the state management solution, deliberately
 

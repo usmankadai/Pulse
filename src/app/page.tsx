@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import styled from "styled-components";
+import AssistantPanel from "@/components/assistant-panel";
 import ConnectionStatus from "@/components/connection-status";
 import MarketGrid from "@/components/market-grid";
 import PairDetail from "@/components/pair-detail";
@@ -91,16 +92,16 @@ const SearchInput = styled.input`
   }
 `;
 
-const TopBarButton = styled.button`
+const TopBarButton = styled.button<{ $active?: boolean }>`
   align-self: center;
   font-family: ${fonts.mono};
   font-size: 12px;
   letter-spacing: 0.06em;
   padding: 5px 12px;
   border-radius: 4px;
-  border: 1px solid ${colors.border};
-  background: transparent;
-  color: ${colors.textSecondary};
+  border: 1px solid ${(p) => (p.$active ? colors.accent : colors.border)};
+  background: ${(p) => (p.$active ? colors.surface : "transparent")};
+  color: ${(p) => (p.$active ? colors.textPrimary : colors.textSecondary)};
   cursor: pointer;
   white-space: nowrap;
 
@@ -131,9 +132,17 @@ const DegradedBanner = styled.div<{ $level: "warn" | "down" }>`
  * containing block for position:fixed children, which would break the
  * detail panel overlay.
  */
+/** Market data on the left, Pulse Assistant docked on the right when open. */
+const Workspace = styled.div`
+  flex: 1;
+  min-height: 0;
+  display: flex;
+`;
+
 const DataArea = styled.div<{ $degraded: boolean }>`
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   opacity: ${(p) => (p.$degraded ? 0.45 : 1)};
@@ -160,7 +169,9 @@ export default function Home() {
     [],
   );
   const handleSettingsClose = useCallback(() => viewStore.dispatch({ type: "closeSettings" }), []);
+  const handleAssistantClose = useCallback(() => viewStore.dispatch({ type: "closeAssistant" }), []);
   const settings = useSettings();
+  const assistantOpen = view.assistantOpen && settings.assistantEnabled;
   const connection = useConnectionState();
   // "connecting" isn't degraded: there's no data on screen yet to mistrust.
   const degraded = connection === "stale" || connection === "reconnecting";
@@ -180,10 +191,18 @@ export default function Home() {
     applyAppearance(document.documentElement, settings);
   }, [settings]);
 
-  // Terminal convention: "/" focuses search from anywhere on the page.
+  // Terminal convention: "/" focuses search from anywhere on the page;
+  // ⌘K / Ctrl+K opens and closes Pulse Assistant.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.target instanceof HTMLInputElement) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (!settingsStore.getSnapshot().assistantEnabled) return;
+        event.preventDefault();
+        viewStore.dispatch({ type: "toggleAssistant" });
+        return;
+      }
+      const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+      if (event.key !== "/" || typing) return;
       event.preventDefault();
       searchRef.current?.focus();
     };
@@ -210,6 +229,15 @@ export default function Home() {
           aria-label="Search symbols"
           spellCheck={false}
         />
+        {settings.assistantEnabled && (
+          <TopBarButton
+            $active={view.assistantOpen}
+            aria-pressed={view.assistantOpen}
+            onClick={() => viewStore.dispatch({ type: "toggleAssistant" })}
+          >
+            Assistant ⌘K
+          </TopBarButton>
+        )}
         <TopBarButton
           onClick={() => viewStore.dispatch({ type: "openPortfolio", asset: null })}
           aria-label="Open portfolio"
@@ -236,28 +264,32 @@ export default function Home() {
           stream silent — prices are stale; forcing a reconnect
         </DegradedBanner>
       )}
-      <DataArea $degraded={degraded}>
-        <MarketGrid onSelectSymbol={handleSelect} onRequestPortfolio={handleRequestPortfolio} />
-        {/* Keyed by symbol: switching pairs remounts with a fresh PairFeed. */}
-        {view.selectedSymbol !== null && (
-          <PairDetail
-            key={view.selectedSymbol}
-            symbol={view.selectedSymbol}
-            onClose={handleClose}
-          />
-        )}
-        {/* Inside DataArea so degraded states dim it too: portfolio values are
-            derived from the same prices and must not look fresh when stale. */}
-        {view.portfolio.open && (
-          <PortfolioPanel
-            initialAsset={view.portfolio.initialAsset}
-            onClose={handlePortfolioClose}
-          />
-        )}
-      </DataArea>
+      <Workspace>
+        <DataArea $degraded={degraded}>
+          <MarketGrid onSelectSymbol={handleSelect} onRequestPortfolio={handleRequestPortfolio} />
+          {/* Keyed by symbol: switching pairs remounts with a fresh PairFeed. */}
+          {view.selectedSymbol !== null && (
+            <PairDetail
+              key={view.selectedSymbol}
+              symbol={view.selectedSymbol}
+              onClose={handleClose}
+            />
+          )}
+          {/* Inside DataArea so degraded states dim it too: portfolio values are
+              derived from the same prices and must not look fresh when stale. */}
+          {view.portfolio.open && (
+            <PortfolioPanel
+              initialAsset={view.portfolio.initialAsset}
+              onClose={handlePortfolioClose}
+            />
+          )}
+        </DataArea>
+        {/* Outside DataArea: the assistant shows its own stale-feed state instead of dimming. */}
+        {assistantOpen && <AssistantPanel onClose={handleAssistantClose} />}
+      </Workspace>
       {/* Outside DataArea: settings hold no market data, so they never dim. */}
       {view.settingsOpen && <SettingsPanel onClose={handleSettingsClose} />}
-      {settings.showHud && <PerformanceHud />}
+      {settings.showHud && <PerformanceHud besideAssistant={assistantOpen} />}
     </Shell>
   );
 }

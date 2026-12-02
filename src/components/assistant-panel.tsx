@@ -1,0 +1,472 @@
+"use client";
+
+/**
+ * Pulse Assistant: a column docked to the right of the market data. Renders
+ * the conversation from assistantStore and sends questions to it; the agent
+ * loop and tools live in lib/assistant, so this component is presentation
+ * plus the composer.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import styled, { keyframes } from "styled-components";
+import { assistantStore, useAssistant } from "@/lib/assistant/assistant";
+import type { ChatItem } from "@/lib/assistant/assistant-store";
+import { toParagraphs } from "@/lib/assistant/text";
+import { useConnectionState } from "@/lib/use-connection-state";
+import { colors, fonts, layout, tint } from "@/styles/theme";
+
+const Panel = styled.aside`
+  flex: 0 0 ${layout.assistantWidthPx}px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid ${colors.border};
+  background: ${colors.surface};
+
+  /* Phones: a full-screen sheet over the grid instead of a column. */
+  @media (max-width: 700px) {
+    position: fixed;
+    inset: 0;
+    z-index: 600;
+  }
+`;
+
+const Head = styled.header`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid ${colors.border};
+`;
+
+const Title = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: auto;
+`;
+
+const Name = styled.h2`
+  margin: 0;
+  font-family: ${fonts.mono};
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+`;
+
+const PoweredBy = styled.span`
+  font-size: 11px;
+  color: ${colors.textSecondary};
+`;
+
+const HeadButton = styled.button`
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid ${colors.border};
+  background: transparent;
+  color: ${colors.textSecondary};
+  cursor: pointer;
+
+  &:hover {
+    color: ${colors.textPrimary};
+    border-color: ${colors.accent};
+  }
+`;
+
+const Scroll = styled.div`
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+`;
+
+const Intro = styled.p`
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: ${colors.textSecondary};
+`;
+
+const Suggestions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+`;
+
+const Suggestion = styled.button`
+  font-family: ${fonts.sans};
+  font-size: 12px;
+  text-align: left;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid ${colors.border};
+  background: transparent;
+  color: ${colors.textPrimary};
+  cursor: pointer;
+
+  &:hover {
+    border-color: ${colors.accent};
+  }
+`;
+
+const Question = styled.div`
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 9px 12px;
+  border-radius: 8px 8px 2px 8px;
+  background: ${colors.background};
+  border: 1px solid ${colors.border};
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+`;
+
+const Answer = styled.div`
+  font-size: 13px;
+  line-height: 1.55;
+
+  p {
+    margin: 0 0 8px;
+  }
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+`;
+
+const Chips = styled.ul`
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+`;
+
+const Chip = styled.li<{ $status: "running" | "done" | "error" }>`
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid ${(p) => (p.$status === "error" ? tint(colors.danger, 50) : colors.border)};
+  color: ${(p) => (p.$status === "error" ? colors.danger : colors.textPrimary)};
+`;
+
+const ChipTime = styled.span`
+  color: ${colors.textSecondary};
+  margin-left: 6px;
+`;
+
+const Card = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid ${colors.border};
+  border-radius: 4px;
+  background: ${colors.background};
+  font-size: 13px;
+`;
+
+const CardText = styled.p`
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: ${colors.textSecondary};
+`;
+
+const Buttons = styled.div`
+  display: flex;
+  gap: 8px;
+`;
+
+const Button = styled.button<{ $primary?: boolean }>`
+  font-size: 13px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 4px;
+  border: 1px solid ${(p) => (p.$primary ? colors.accent : colors.border)};
+  background: ${(p) => (p.$primary ? colors.accent : "transparent")};
+  color: ${(p) => (p.$primary ? "#ffffff" : colors.textPrimary)};
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+`;
+
+const Notice = styled.p<{ $tone: "error" | "info" }>`
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: ${(p) => (p.$tone === "error" ? colors.danger : colors.textSecondary)};
+`;
+
+const Stats = styled.p`
+  margin: -6px 0 0;
+  font-family: ${fonts.mono};
+  font-size: 10px;
+  color: ${colors.textDim};
+`;
+
+const pulse = keyframes`
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+`;
+
+const Working = styled.p`
+  margin: 0;
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  color: ${colors.textSecondary};
+  animation: ${pulse} 0.9s ease-in-out infinite alternate;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+`;
+
+const Composer = styled.form`
+  padding: 12px 16px 14px;
+  border-top: 1px solid ${colors.border};
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+`;
+
+const InputRow = styled.div`
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+`;
+
+const Input = styled.textarea`
+  flex: 1;
+  resize: none;
+  min-height: 44px;
+  max-height: 140px;
+  padding: 10px;
+  font-family: ${fonts.sans};
+  font-size: 13px;
+  line-height: 1.4;
+  color: ${colors.textPrimary};
+  background: ${colors.background};
+  border: 1px solid ${colors.border};
+  border-radius: 4px;
+
+  &:focus {
+    outline: none;
+    border-color: ${colors.accent};
+  }
+
+  &:disabled {
+    color: ${colors.textDim};
+  }
+`;
+
+const SendButton = styled(Button)`
+  min-height: 44px;
+  min-width: 64px;
+`;
+
+const Footer = styled.div`
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: ${colors.textSecondary};
+`;
+
+const StaleNote = styled.p`
+  margin: 0;
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  color: ${colors.danger};
+`;
+
+const SUGGESTIONS = [
+  "What's moving in the top 50 right now?",
+  "Why does the BTC book look thin?",
+  "What's the 14-period RSI on ETH?",
+];
+
+function compact(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+}
+
+function Item({ item }: { item: ChatItem }) {
+  switch (item.kind) {
+    case "question":
+      return <Question>{item.text}</Question>;
+    case "answer":
+      return (
+        <Answer>
+          {toParagraphs(item.text).map((segments, i) => (
+            <p key={i}>
+              {segments.map((s, j) => (s.bold ? <strong key={j}>{s.text}</strong> : <span key={j}>{s.text}</span>))}
+            </p>
+          ))}
+        </Answer>
+      );
+    case "tools":
+      return (
+        <Chips aria-label="Data read">
+          {item.calls.map((call) => (
+            <Chip key={call.id} $status={call.status}>
+              {call.label}
+              <ChipTime>{call.ms === null ? "…" : `${Math.round(call.ms)} ms`}</ChipTime>
+            </Chip>
+          ))}
+        </Chips>
+      );
+    case "consent":
+      return (
+        <Card role="group" aria-label="Share holdings">
+          <strong>Share your holdings with Pulse Assistant?</strong>
+          <CardText>
+            Your holdings are stored only in this browser. If you allow it, Pulse Assistant can read your
+            quantities and average costs for this chat, and they are sent to Claude to answer you.
+          </CardText>
+          {item.status === "pending" ? (
+            <Buttons>
+              <Button $primary onClick={() => assistantStore.answerConsent(true)}>
+                Allow for this chat
+              </Button>
+              <Button onClick={() => assistantStore.answerConsent(false)}>Not now</Button>
+            </Buttons>
+          ) : (
+            <CardText>{item.status === "allowed" ? "Allowed for this chat." : "Not shared."}</CardText>
+          )}
+        </Card>
+      );
+    case "notice":
+      return <Notice $tone={item.tone}>{item.text}</Notice>;
+    case "stats": {
+      const cached = item.inputTokens > 0 ? Math.round((item.cacheReadTokens / item.inputTokens) * 100) : 0;
+      return (
+        <Stats>
+          {item.firstTokenMs !== null && `first token ${item.firstTokenMs} ms · `}
+          {compact(item.inputTokens)} in ({cached}% cached) · {compact(item.outputTokens)} out · {item.toolCalls}{" "}
+          {item.toolCalls === 1 ? "tool call" : "tool calls"}
+        </Stats>
+      );
+    }
+  }
+}
+
+export default function AssistantPanel({ onClose }: { onClose: () => void }) {
+  const { items, working, questionsLeft } = useAssistant();
+  const live = useConnectionState() === "connected";
+  const [draft, setDraft] = useState("");
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  // Follow the conversation as it grows, unless the reader has scrolled up.
+  const lastLength = items.length > 0 ? JSON.stringify(items.at(-1)).length : 0;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  }, [items.length, lastLength]);
+
+  const send = (text: string) => {
+    if (!live || working || text.trim() === "") return;
+    setDraft("");
+    void assistantStore.ask(text);
+  };
+
+  const lastItem = items.at(-1);
+  const showWorking = working && !(lastItem?.kind === "answer" && lastItem.text !== "");
+
+  return (
+    <Panel aria-label="Pulse Assistant">
+      <Head>
+        <Title>
+          <Name>PULSE ASSISTANT</Name>
+          <PoweredBy>Powered by Claude</PoweredBy>
+        </Title>
+        <HeadButton onClick={assistantStore.newChat} disabled={items.length === 0}>
+          New chat
+        </HeadButton>
+        <HeadButton onClick={onClose} aria-label="Close Pulse Assistant">
+          ✕
+        </HeadButton>
+      </Head>
+
+      <Scroll ref={scrollRef} aria-live="polite">
+        {items.length === 0 && (
+          <>
+            <Intro>
+              Ask about live prices, movers, order books, recent trades or candles. Answers use only the data
+              Pulse is streaming right now.
+            </Intro>
+            <Suggestions>
+              {SUGGESTIONS.map((s) => (
+                <Suggestion key={s} onClick={() => send(s)} disabled={!live}>
+                  {s}
+                </Suggestion>
+              ))}
+            </Suggestions>
+          </>
+        )}
+        {items.map((item) => (
+          <Item key={item.id} item={item} />
+        ))}
+        {showWorking && <Working>reading the market…</Working>}
+      </Scroll>
+
+      <Composer
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(draft);
+        }}
+      >
+        {!live && <StaleNote>Prices aren&apos;t live, so the assistant is paused until the feed reconnects.</StaleNote>}
+        <InputRow>
+          <Input
+            ref={inputRef}
+            value={draft}
+            rows={2}
+            maxLength={2000}
+            disabled={!live}
+            placeholder={live ? "Ask about the market" : "Paused until prices are live"}
+            aria-label="Ask Pulse Assistant"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send(draft);
+              }
+            }}
+          />
+          {working ? (
+            <SendButton type="button" onClick={assistantStore.stop}>
+              Stop
+            </SendButton>
+          ) : (
+            <SendButton type="submit" $primary disabled={!live || draft.trim() === ""}>
+              Send
+            </SendButton>
+          )}
+        </InputRow>
+        <Footer>
+          <span>{questionsLeft === null ? "" : `${questionsLeft} questions left today`}</span>
+          <span>Not financial advice</span>
+        </Footer>
+      </Composer>
+    </Panel>
+  );
+}
