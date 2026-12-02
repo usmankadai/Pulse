@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { DepthUpdate, KlineUpdate, MiniTickerUpdate, TradeUpdate } from "../engine/binance-streams";
 import {
   candlesSummary,
-  computeIndicator,
   indicatorResult,
   orderBookSummary,
   roundPrice,
@@ -11,6 +10,7 @@ import {
   topMovers,
   tradesSummary,
 } from "./market-tools";
+import { computeIndicator, indicatorSeries } from "../indicators";
 
 function ticker(symbol: string, open: number, last: number, quoteVolume: number): MiniTickerUpdate {
   return {
@@ -206,5 +206,21 @@ describe("roundPrice", () => {
   it("keeps 8 significant digits", () => {
     expect(roundPrice(97410.123456)).toBe(97410.123);
     expect(roundPrice(0.0000213456789)).toBe(0.000021345679);
+  });
+});
+
+describe("indicatorSeries", () => {
+  const klines = [10, 11, 12, 13, 14, 15].map((c, i) => kline(i, c, i + 1));
+
+  it("matches computeIndicator at the latest candle", () => {
+    for (const kind of ["sma", "ema", "vwap"] as const) {
+      const series = indicatorSeries(klines, kind, 3);
+      expect(series.at(-1)).toBeCloseTo(computeIndicator(klines, kind, 3)!, 9);
+    }
+  });
+
+  it("is null until a full window has passed", () => {
+    expect(indicatorSeries(klines, "sma", 3).slice(0, 3)).toEqual([null, null, 11]);
+    expect(indicatorSeries(klines, "sma", 10)).toEqual(new Array(6).fill(null));
   });
 });

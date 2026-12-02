@@ -9,11 +9,10 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import MarketRow, { GRID_MIN_WIDTH, gridColumns, ROW_HEIGHT } from "./market-row";
-import type { MiniTickerUpdate } from "@/lib/engine/binance-streams";
 import { marketStore } from "@/lib/engine/market-store";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
-import { changePercent } from "@/lib/format";
 import { baseAsset } from "@/lib/portfolio";
+import { selectRows } from "@/lib/grid-rows";
 import { useFlashEnabled } from "@/lib/use-settings";
 import { useView } from "@/lib/use-view";
 import { useVirtualRows } from "@/lib/use-virtual-rows";
@@ -47,16 +46,6 @@ const getServerVersion = () => 0;
 const subscribeToPortfolio = (listener: () => void) => portfolioStore.subscribe(listener);
 const getPortfolioVersion = () => portfolioStore.version;
 
-function metric(ticker: MiniTickerUpdate, key: SortKey): number {
-  switch (key) {
-    case "price":
-      return ticker.lastPrice;
-    case "change":
-      return changePercent(ticker);
-    case "volume":
-      return ticker.quoteVolume;
-  }
-}
 
 const Section = styled.section`
   flex: 1;
@@ -193,7 +182,8 @@ export default function MarketGrid({ onSelectSymbol, onRequestPortfolio }: Marke
   // Held marks re-render when the book changes (has() reads below are live).
   useSyncExternalStore(subscribeToPortfolio, getPortfolioVersion, getServerVersion);
   // Filters, sort and the top bar's search all live in viewStore.
-  const { query, quote, limit, sortKey, sortDir } = useView();
+  const { query, quote, limit, sortKey, sortDir, highlighted } = useView();
+  const highlightedSet = useMemo(() => new Set(highlighted), [highlighted]);
   const flashEnabled = useFlashEnabled();
 
   // The persisted book must be in memory before held marks mean anything.
@@ -212,19 +202,7 @@ export default function MarketGrid({ onSelectSymbol, onRequestPortfolio }: Marke
 
   const rows = useMemo(() => {
     void version; // the store's change signal; its maps mutate in place
-    let all = [...marketStore.getAll().values()];
-    const needle = query.trim().toUpperCase();
-    if (needle !== "") {
-      // A search means "find this symbol, wherever it is": it overrides the
-      // quote filter and the row limit rather than hiding matches.
-      all = all.filter((t) => t.symbol.includes(needle));
-    } else if (quote !== "all") {
-      all = all.filter((t) => t.symbol.endsWith(quote));
-    }
-    const dir = sortDir === "desc" ? -1 : 1;
-    all.sort((a, b) => dir * (metric(a, sortKey) - metric(b, sortKey)));
-    if (needle !== "" || limit === "all") return all;
-    return all.slice(0, limit);
+    return selectRows(marketStore.getAll().values(), { query, quote, limit, sortKey, sortDir });
   }, [version, sortKey, sortDir, limit, quote, query]);
 
   const handleSort = (key: SortKey) => viewStore.dispatch({ type: "toggleSort", key });
@@ -292,6 +270,7 @@ export default function MarketGrid({ onSelectSymbol, onRequestPortfolio }: Marke
                   held={asset !== null && portfolioStore.has(asset)}
                   onToggleHold={handleToggleHold}
                   flashEnabled={flashEnabled}
+                  highlighted={highlightedSet.has(ticker.symbol)}
                 />
               );
             })}

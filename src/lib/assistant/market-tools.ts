@@ -12,6 +12,9 @@ import type {
   TradeUpdate,
 } from "../engine/binance-streams";
 import { changePercent } from "../format";
+import { computeIndicator, type IndicatorKind } from "../indicators";
+
+export type { IndicatorKind };
 
 /** Round to a fixed number of decimals; keeps tool results short for the model. */
 export function round(value: number, decimals: number): number {
@@ -195,62 +198,6 @@ export function candlesSummary(klines: readonly KlineUpdate[], count: number) {
       round(k.volume, 4),
     ]),
   };
-}
-
-export type IndicatorKind = "sma" | "ema" | "rsi" | "vwap";
-
-/** Indicator value as of the latest candle, or null when there aren't enough candles. */
-export function computeIndicator(
-  klines: readonly KlineUpdate[],
-  kind: IndicatorKind,
-  period: number,
-): number | null {
-  const closes = klines.map((k) => k.close);
-  switch (kind) {
-    case "sma": {
-      if (closes.length < period) return null;
-      const window = closes.slice(-period);
-      return window.reduce((a, b) => a + b, 0) / period;
-    }
-    case "ema": {
-      if (closes.length < period) return null;
-      // Seeded with the SMA of the first `period` closes, then smoothed forward.
-      const k = 2 / (period + 1);
-      let ema = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
-      for (let i = period; i < closes.length; i++) ema = closes[i] * k + ema * (1 - k);
-      return ema;
-    }
-    case "rsi": {
-      if (closes.length < period + 1) return null;
-      // Wilder's smoothing: simple average for the first period, then smoothed.
-      let gain = 0;
-      let loss = 0;
-      for (let i = 1; i <= period; i++) {
-        const diff = closes[i] - closes[i - 1];
-        if (diff > 0) gain += diff;
-        else loss -= diff;
-      }
-      gain /= period;
-      loss /= period;
-      for (let i = period + 1; i < closes.length; i++) {
-        const diff = closes[i] - closes[i - 1];
-        gain = (gain * (period - 1) + Math.max(diff, 0)) / period;
-        loss = (loss * (period - 1) + Math.max(-diff, 0)) / period;
-      }
-      if (loss === 0) return 100;
-      return 100 - 100 / (1 + gain / loss);
-    }
-    case "vwap": {
-      if (klines.length < period) return null;
-      let pv = 0;
-      let volume = 0;
-      for (const k of klines.slice(-period)) {
-        pv += ((k.high + k.low + k.close) / 3) * k.volume;
-        volume += k.volume;
-      }
-      return volume === 0 ? null : pv / volume;
-    }
-  }
 }
 
 export function indicatorResult(klines: readonly KlineUpdate[], kind: IndicatorKind, period: number) {

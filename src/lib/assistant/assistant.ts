@@ -4,6 +4,8 @@
  */
 import { useSyncExternalStore } from "react";
 import { AssistantStore, type AssistantState } from "./assistant-store";
+import { viewStore } from "../view-store";
+import { ACTION_TOOLS } from "./tool-definitions";
 import { executeTool } from "./tool-executor";
 import { parseToolCall } from "./tool-input";
 import { requestTurn } from "./transport";
@@ -14,6 +16,11 @@ export const assistantStore = new AssistantStore({
     const parsed = parseToolCall(name, input);
     if (!parsed.ok) return { content: JSON.stringify({ error: "invalid_input", detail: parsed.error }), isError: true };
     return executeTool(parsed.call, context);
+  },
+  isAction: (name) => ACTION_TOOLS.has(name),
+  captureUndo: () => {
+    const before = viewStore.getSnapshot();
+    return () => viewStore.dispatch({ type: "restore", state: before });
   },
 });
 

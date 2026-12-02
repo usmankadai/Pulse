@@ -15,6 +15,8 @@ export interface ToolCallView {
   readonly label: string;
   readonly status: "running" | "done" | "error";
   readonly ms: number | null;
+  /** Changed the dashboard (an action tool) rather than read data. */
+  readonly action: boolean;
 }
 
 export type ChatItem =
@@ -23,6 +25,8 @@ export type ChatItem =
   | { readonly kind: "tools"; readonly id: string; readonly calls: readonly ToolCallView[] }
   | { readonly kind: "consent"; readonly id: string; readonly status: "pending" | "allowed" | "declined" }
   | { readonly kind: "notice"; readonly id: string; readonly tone: "error" | "info"; readonly text: string }
+  /** Offered after an answer that changed the dashboard. Only the latest one stays available. */
+  | { readonly kind: "undo"; readonly id: string; readonly status: "available" | "done" | "expired" }
   | {
       readonly kind: "stats";
       readonly id: string;
@@ -51,6 +55,10 @@ export interface AssistantDeps {
     onQuestionsLeft: (remaining: number) => void,
   ) => AsyncIterable<StreamEvent>;
   runTool: (name: string, input: unknown, context: ToolRunContext) => Promise<ToolRun>;
+  /** Whether a tool changes the dashboard. */
+  isAction: (name: string) => boolean;
+  /** Snapshot the dashboard before an answer's first change; returns the function that puts it back. */
+  captureUndo: () => () => void;
   schedule?: (flush: () => void) => void;
 }
 
@@ -73,6 +81,13 @@ export class AssistantStore {
   /** Holdings consent for this chat: asked at most once, reset by newChat(). */
   private holdingsAllowed: boolean | null = null;
   private pendingConsent: { id: string; resolve: (allowed: boolean) => void } | null = null;
+  private readonly undoers = new Map<string, () => void>();
+  /**
+   * Things that happened outside the conversation that the model should know,
+   * sent with the next question. History is append-only, so this is the way
+   * to tell it, e.g., that the user pressed Undo on its last changes.
+   */
+  private pendingNotes: string[] = [];
 
   constructor(private readonly deps: AssistantDeps) {
     this.text = new FrameBatcher(deps.schedule);
@@ -105,11 +120,16 @@ export class AssistantStore {
     this.push({ kind: "question", id: this.id(), text });
 
     let answerId: string | null = null;
+    let restore: (() => void) | null = null;
     const totals = { firstTokenMs: null as number | null, input: 0, output: 0, cacheRead: 0, tools: 0 };
+
+    const notes = this.pendingNotes;
+    this.pendingNotes = [];
+    const sent = notes.length > 0 ? `${notes.map((n) => `[Pulse note: ${n}]`).join("\n")}\n\n${text}` : text;
 
     const outcome = await runAgent(
       this.history,
-      text,
+      sent,
       {
         requestTurn: (messages, signal) =>
           this.deps.requestTurn(messages, signal, (remaining) => this.set({ questionsLeft: remaining })),
@@ -125,7 +145,9 @@ export class AssistantStore {
         },
         onToolStart: (id, name, input) => {
           totals.tools++;
-          const call: ToolCallView = { id, label: toolLabel(name, input), status: "running", ms: null };
+          const action = this.deps.isAction(name);
+          if (action && restore === null) restore = this.deps.captureUndo();
+          const call: ToolCallView = { id, label: toolLabel(name, input), status: "running", ms: null, action };
           const last = this.state.items.at(-1);
           if (last?.kind === "tools") {
             this.replace(last.id, { ...last, calls: [...last.calls, call] });
@@ -159,7 +181,10 @@ export class AssistantStore {
 
     if (this.abort !== abort) return; // superseded by newChat()
     this.abort = null;
+    // Even a failed question may have changed the dashboard before it failed.
+    if (restore !== null) this.offerUndo(restore);
     if (outcome.kind === "failed") {
+      this.pendingNotes = [...notes, ...this.pendingNotes]; // the question never landed, so keep them
       this.push({ kind: "notice", id: this.id(), tone: "error", text: outcome.message });
     } else {
       this.history = outcome.messages;
@@ -190,13 +215,38 @@ export class AssistantStore {
     this.settleConsent(false);
     this.history = [];
     this.holdingsAllowed = null;
+    this.undoers.clear();
+    this.pendingNotes = [];
     this.set({ items: [], working: false });
+  };
+
+  undo = (id: string): void => {
+    const restore = this.undoers.get(id);
+    const item = this.state.items.find((i) => i.id === id);
+    if (!restore || item?.kind !== "undo" || item.status !== "available") return;
+    restore();
+    this.undoers.delete(id);
+    this.pendingNotes.push("the user pressed Undo, so the dashboard changes from your last answer were reverted");
+    this.replace(id, { ...item, status: "done" });
   };
 
   answerConsent = (allowed: boolean): void => {
     this.holdingsAllowed = allowed;
     this.settleConsent(allowed);
   };
+
+  /** Offer undo for this answer's changes; older offers expire, since restoring them would also undo later changes. */
+  private offerUndo(restore: () => void): void {
+    this.undoers.clear();
+    this.set({
+      items: this.state.items.map((item) =>
+        item.kind === "undo" && item.status === "available" ? { ...item, status: "expired" } : item,
+      ),
+    });
+    const id = this.id();
+    this.undoers.set(id, restore);
+    this.push({ kind: "undo", id, status: "available" });
+  }
 
   private requestHoldingsAccess = (): Promise<boolean> => {
     if (this.holdingsAllowed !== null) return Promise.resolve(this.holdingsAllowed);

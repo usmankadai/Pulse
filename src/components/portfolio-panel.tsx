@@ -10,13 +10,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
+import OverlayFrame from "./overlay-frame";
 import AllocationDonut, { type DonutSlice } from "./allocation-donut";
 import { marketStore } from "@/lib/engine/market-store";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { formatPrice, formatQuantity, formatUsd, formatUsdSigned } from "@/lib/format";
 import { computePortfolio, type Holding } from "@/lib/portfolio";
 import { useFlashEnabled } from "@/lib/use-settings";
-import { colors, fonts, layout, series, seriesOther, tint } from "@/styles/theme";
+import { colors, fonts, series, seriesOther, tint } from "@/styles/theme";
 
 // Module-level for stable useSyncExternalStore identities.
 const subMarket = (listener: () => void) => marketStore.subscribe(listener);
@@ -24,22 +25,6 @@ const getMarketVersion = () => marketStore.version;
 const subPortfolio = (listener: () => void) => portfolioStore.subscribe(listener);
 const getPortfolioVersion = () => portfolioStore.version;
 const getZero = () => 0;
-
-const Backdrop = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 500;
-  background: rgba(0, 0, 0, 0.4);
-`;
-
-const Align = styled.div`
-  height: 100%;
-  width: 100%;
-  max-width: ${layout.maxAppWidth};
-  margin-inline: auto;
-  display: flex;
-  justify-content: flex-end;
-`;
 
 const Panel = styled.section`
   width: min(560px, 94vw);
@@ -536,16 +521,12 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
     setDraft([]);
   };
 
-  const closeOnSelfClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) onClose();
-  };
 
   const dir = (n: number): -1 | 0 | 1 => (n > 0 ? 1 : n < 0 ? -1 : 0);
   const pct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
 
   return (
-    <Backdrop onClick={closeOnSelfClick}>
-      <Align onClick={closeOnSelfClick}>
+    <OverlayFrame onClose={onClose}>
         <Panel aria-label="Portfolio">
           <Head>
             <HeadTitle>PORTFOLIO</HeadTitle>
@@ -709,7 +690,6 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
             )}
           </Scroll>
         </Panel>
-      </Align>
-    </Backdrop>
+    </OverlayFrame>
   );
 }
