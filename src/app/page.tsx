@@ -7,6 +7,7 @@ import MarketGrid from "@/components/market-grid";
 import PairDetail from "@/components/pair-detail";
 import PerformanceHud from "@/components/performance-hud";
 import PortfolioPanel from "@/components/portfolio-panel";
+import VersionStrip from "@/components/version-strip";
 import { marketStore } from "@/lib/engine/market-store";
 import { useConnectionState } from "@/lib/use-connection-state";
 import { colors, fonts, layout } from "@/styles/theme";
@@ -173,6 +174,7 @@ export default function Home() {
 
   return (
     <Shell>
+      <VersionStrip />
       <TopBar>
         <Brand>PULSE</Brand>
         <Sub>real-time crypto market dashboard</Sub>
