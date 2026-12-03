@@ -36,6 +36,13 @@ describe("reduceView", () => {
     expect(reduceView(initialViewState, { type: "closeSettings" })).toBe(initialViewState);
   });
 
+  it("opens and closes What's new", () => {
+    const open = reduceView(initialViewState, { type: "openWhatsNew" });
+    expect(open.whatsNewOpen).toBe(true);
+    expect(reduceView(open, { type: "openWhatsNew" })).toBe(open);
+    expect(reduceView(open, { type: "closeWhatsNew" }).whatsNewOpen).toBe(false);
+  });
+
   it("toggles and closes the assistant", () => {
     const open = reduceView(initialViewState, { type: "toggleAssistant" });
     expect(open.assistantOpen).toBe(true);

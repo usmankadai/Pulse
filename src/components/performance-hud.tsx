@@ -58,6 +58,11 @@ const Panel = styled.aside<{ $besideAssistant: boolean }>`
   font-size: 12px;
   line-height: 1.8;
 
+  /* On phones the assistant is a bottom sheet; the HUD would cover its composer. */
+  @media (max-width: 700px) {
+    display: ${(p) => (p.$besideAssistant ? "none" : "block")};
+  }
+
   @media (max-width: 600px) {
     right: 8px;
     bottom: 8px;
