@@ -312,10 +312,42 @@ const Input = styled.textarea`
   }
 `;
 
+/** Icon-only, square: an up arrow to send, a square to stop (the chat-app convention). */
 const SendButton = styled(Button)`
-  min-height: 44px;
-  min-width: 64px;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  svg {
+    display: block;
+  }
 `;
+
+const SendIcon = () => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.25"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </svg>
+);
+
+const StopIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor" />
+  </svg>
+);
 
 const Footer = styled.div`
   display: flex;
@@ -520,12 +552,18 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
             }}
           />
           {working ? (
-            <SendButton type="button" onClick={assistantStore.stop}>
-              Stop
+            <SendButton type="button" onClick={assistantStore.stop} aria-label="Stop" title="Stop">
+              <StopIcon />
             </SendButton>
           ) : (
-            <SendButton type="submit" $primary disabled={!live || draft.trim() === ""}>
-              Send
+            <SendButton
+              type="submit"
+              $primary
+              disabled={!live || draft.trim() === ""}
+              aria-label="Send"
+              title="Send (Enter)"
+            >
+              <SendIcon />
             </SendButton>
           )}
         </InputRow>
