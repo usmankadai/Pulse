@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import styled from "styled-components";
+import AssistantHint from "@/components/assistant-hint";
 import AssistantPanel from "@/components/assistant-panel";
 import ConnectionStatus from "@/components/connection-status";
 import MarketGrid from "@/components/market-grid";
@@ -15,7 +16,7 @@ import { applyAppearance } from "@/lib/appearance";
 import { marketStore } from "@/lib/engine/market-store";
 import { settingsStore } from "@/lib/settings-store";
 import { useConnectionState } from "@/lib/use-connection-state";
-import { useSettings } from "@/lib/use-settings";
+import { useSettings, useSettingsLoaded } from "@/lib/use-settings";
 import { useShortcutLabel } from "@/lib/use-shortcut-label";
 import { useView } from "@/lib/use-view";
 import { APP_VERSION } from "@/lib/version";
@@ -211,6 +212,26 @@ const AssistantButton = styled(TopBarButton)`
   }
 `;
 
+/**
+ * Holds the Assistant button and, on a first visit, the hint under it. It
+ * takes over the button's place in the top bar's phone layout (third row,
+ * equal share).
+ */
+const AssistantSlot = styled.div`
+  position: relative;
+  align-self: center;
+  display: flex;
+
+  @media (max-width: 600px) {
+    order: 3;
+    flex: 1 1 0;
+
+    & > button {
+      flex: 1 1 auto;
+    }
+  }
+`;
+
 const StatusSlot = styled.span`
   align-self: center;
 
@@ -278,6 +299,12 @@ export default function Home() {
   const handleAssistantClose = useCallback(() => viewStore.dispatch({ type: "closeAssistant" }), []);
   const settings = useSettings();
   const shortcut = useShortcutLabel();
+  // First-visit hint: only once the stored settings are known, so a returning
+  // visitor who dismissed it never sees it flash in from the defaults.
+  const settingsLoaded = useSettingsLoaded();
+  const showHint =
+    settingsLoaded && settings.assistantEnabled && !settings.assistantHintDismissed && !view.assistantOpen;
+  const dismissHint = useCallback(() => settingsStore.update({ assistantHintDismissed: true }), []);
   const assistantOpen = view.assistantOpen && settings.assistantEnabled;
   const connection = useConnectionState();
   // "connecting" isn't degraded: there's no data on screen yet to mistrust.
@@ -291,6 +318,13 @@ export default function Home() {
     viewStore.dispatch({ type: "setQuote", quote: defaultQuote });
     viewStore.dispatch({ type: "setLimit", limit: defaultLimit });
   }, []);
+
+  // Opening the assistant, by any route, retires the first-visit hint.
+  useEffect(() => {
+    if (view.assistantOpen && !settingsStore.getSnapshot().assistantHintDismissed) {
+      settingsStore.update({ assistantHintDismissed: true });
+    }
+  }, [view.assistantOpen]);
 
   // Keep <html>'s theme attributes in step with the settings (the boot script
   // set them before paint; this follows later changes).
@@ -345,17 +379,20 @@ export default function Home() {
           spellCheck={false}
         />
         {settings.assistantEnabled && (
-          <AssistantButton
-            $active={view.assistantOpen}
-            aria-pressed={view.assistantOpen}
-            aria-keyshortcuts="Meta+K Control+K"
-            onClick={() => viewStore.dispatch({ type: "toggleAssistant" })}
-          >
-            <SparkleIcon />
-            Assistant
-            {/* The space keeps screen readers from reading "AssistantCtrl K"; flex ignores it for layout. */}
-            {shortcut !== null && <ShortcutHint> {shortcut}</ShortcutHint>}
-          </AssistantButton>
+          <AssistantSlot>
+            <AssistantButton
+              $active={view.assistantOpen}
+              aria-pressed={view.assistantOpen}
+              aria-keyshortcuts="Meta+K Control+K"
+              onClick={() => viewStore.dispatch({ type: "toggleAssistant" })}
+            >
+              <SparkleIcon />
+              Assistant
+              {/* The space keeps screen readers from reading "AssistantCtrl K"; flex ignores it for layout. */}
+              {shortcut !== null && <ShortcutHint> {shortcut}</ShortcutHint>}
+            </AssistantButton>
+            {showHint && <AssistantHint onDismiss={dismissHint} />}
+          </AssistantSlot>
         )}
         <TopBarButton
           onClick={() => viewStore.dispatch({ type: "openPortfolio", asset: null })}

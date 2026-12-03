@@ -54,6 +54,7 @@ describe("sanitizeSettings", () => {
       assistantEnabled: false,
       holdingsAccess: "never",
       seenVersion: 2,
+      assistantHintDismissed: true,
     });
     expect(result.direction).toBe("red-green");
     expect(result.defaultLimit).toBe("all");
@@ -62,6 +63,7 @@ describe("sanitizeSettings", () => {
     expect(result.assistantEnabled).toBe(false);
     expect(result.holdingsAccess).toBe("never");
     expect(result.seenVersion).toBe(2);
+    expect(result.assistantHintDismissed).toBe(true);
     expect(sanitizeSettings({ seenVersion: -1 }).seenVersion).toBe(0);
   });
 });
@@ -72,8 +74,10 @@ describe("SettingsStore", () => {
     const store = new SettingsStore(() => storage);
     let calls = 0;
     store.subscribe(() => calls++);
+    expect(store.isLoaded()).toBe(false);
     store.load();
     store.load();
+    expect(store.isLoaded()).toBe(true);
     expect(store.getSnapshot().theme).toBe("light");
     expect(calls).toBe(1);
   });
