@@ -65,8 +65,8 @@ Terminology the HUD is careful about: an *update* is one market data point unpac
 ## Testing
 
 - **Unit (vitest)** — ring buffer (wrap-around, `replaceLast`), batcher (coalescing, empty frames, the hidden-tab timer fallback under fake clocks), all chart view-window math, and portfolio valuation (weights, cash, 24h attribution, P&L, unpriced assets). `npm test`.
-- **End-to-end (Playwright)** — a *live-data* smoke test: builds the production bundle, serves it, connects to real Binance, and asserts the connection goes live, the grid fills past 50 symbols, the HUD reports updates/sec > 0, and a pair detail streams book + tape. Deliberate: if Binance is unreachable, users are down too — that's information, not flakiness. `npm run test:e2e`.
-- **CI** — GitHub Actions runs lint + unit + the live e2e smoke on every push. Deployment is Vercel's git integration.
+- **End-to-end (Playwright)** — a *live-data* smoke test: builds the production bundle, serves it, connects to real Binance, and asserts the connection goes live, the grid fills past 50 symbols, the HUD reports updates/sec > 0, and a pair detail streams book + tape. Deliberate: if Binance is unreachable, users are down too — that's information, not flakiness. Run locally before a release with `npm run test:e2e`; it isn't in CI because Binance's WebSocket doesn't connect from GitHub-hosted runners.
+- **CI** — GitHub Actions runs lint + unit tests on every push and pull request. Deployment is Vercel's git integration.
 
 ## Running locally
 
