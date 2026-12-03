@@ -34,6 +34,8 @@ export interface Settings {
   readonly holdingsAccess: HoldingsAccessSetting;
   /** Highest APP_VERSION whose What's new the user has opened (not shown in the panel). */
   readonly seenVersion: number;
+  /** The first-visit "New: ask about the market" hint has been dismissed or the assistant opened. */
+  readonly assistantHintDismissed: boolean;
 }
 
 export const SETTINGS_STORAGE_KEY = "pulse.settings.v1";
@@ -49,6 +51,7 @@ export const defaultSettings: Settings = {
   assistantEnabled: true,
   holdingsAccess: "ask",
   seenVersion: 0,
+  assistantHintDismissed: false,
 };
 
 function pick<T>(allowed: readonly T[], value: unknown, fallback: T): T {
@@ -75,6 +78,10 @@ export function sanitizeSettings(raw: unknown): Settings {
       typeof r.seenVersion === "number" && Number.isInteger(r.seenVersion) && r.seenVersion >= 0
         ? r.seenVersion
         : defaultSettings.seenVersion,
+    assistantHintDismissed:
+      typeof r.assistantHintDismissed === "boolean"
+        ? r.assistantHintDismissed
+        : defaultSettings.assistantHintDismissed,
   };
 }
 
@@ -101,6 +108,13 @@ export class SettingsStore {
   }
 
   getSnapshot = (): Settings => this.settings;
+
+  /**
+   * Whether the stored settings have been read. UI that would look wrong
+   * for a returning user if shown with the defaults (a first-visit hint)
+   * waits for this.
+   */
+  isLoaded = (): boolean => this.loaded;
 
   update = (patch: Partial<Settings>): void => {
     const next = sanitizeSettings({ ...this.settings, ...patch });

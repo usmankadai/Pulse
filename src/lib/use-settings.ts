@@ -10,6 +10,13 @@ export function useSettings(): Settings {
   );
 }
 
+const getServerLoaded = () => false;
+
+/** Whether stored settings have been read (false on the server and before load()). */
+export function useSettingsLoaded(): boolean {
+  return useSyncExternalStore(settingsStore.subscribe, settingsStore.isLoaded, getServerLoaded);
+}
+
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 function subscribeReducedMotion(listener: () => void): () => void {
