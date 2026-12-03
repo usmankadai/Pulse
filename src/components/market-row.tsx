@@ -261,7 +261,8 @@ function MarketRowInner({
         ) : (
           <HoldSpacer aria-hidden />
         )}
-        {ticker.symbol}
+        {/* Its own element, so the symbol is findable as exact text apart from the + button. */}
+        <span>{ticker.symbol}</span>
       </SymbolCell>
       <NumCell>{formatPrice(ticker.lastPrice)}</NumCell>
       <ChangeCell $dir={change > 0 ? 1 : change < 0 ? -1 : 0}>

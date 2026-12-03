@@ -1,4 +1,9 @@
 # Test-only workflow; deployment is handled by the Vercel integration.
+#
+# Lint and unit tests only. The live e2e smoke test (npm run test:e2e) runs
+# locally, not here: it connects to real Binance streams, and Binance's
+# WebSocket doesn't connect from GitHub-hosted runners, so in CI it could
+# only ever fail. Run it before a release.
 name: test
 
 on:
@@ -17,23 +22,3 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-
-  e2e-live-smoke:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      # Builds the production bundle and asserts live Binance data flows
-      # through it (see e2e/smoke.spec.ts for why live data is deliberate).
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
