@@ -37,6 +37,7 @@ export interface ViewState {
   readonly portfolio: { readonly open: false } | { readonly open: true; readonly initialAsset: string | null };
   readonly settingsOpen: boolean;
   readonly assistantOpen: boolean;
+  readonly whatsNewOpen: boolean;
   /** Global symbol search; when non-empty it overrides quote filter and limit. */
   readonly query: string;
   readonly quote: QuoteFilter;
@@ -52,6 +53,8 @@ export type ViewCommand =
   | { readonly type: "closePortfolio" }
   | { readonly type: "openSettings" }
   | { readonly type: "closeSettings" }
+  | { readonly type: "openWhatsNew" }
+  | { readonly type: "closeWhatsNew" }
   | { readonly type: "toggleAssistant" }
   | { readonly type: "closeAssistant" }
   | { readonly type: "setQuery"; readonly query: string }
@@ -76,6 +79,7 @@ export const initialViewState: ViewState = {
   portfolio: { open: false },
   settingsOpen: false,
   assistantOpen: false,
+  whatsNewOpen: false,
   query: "",
   quote: "USDT",
   limit: 50,
@@ -109,6 +113,10 @@ export function reduceView(state: ViewState, command: ViewCommand): ViewState {
       return state.settingsOpen ? state : { ...state, settingsOpen: true };
     case "closeSettings":
       return state.settingsOpen ? { ...state, settingsOpen: false } : state;
+    case "openWhatsNew":
+      return state.whatsNewOpen ? state : { ...state, whatsNewOpen: true };
+    case "closeWhatsNew":
+      return state.whatsNewOpen ? { ...state, whatsNewOpen: false } : state;
     case "toggleAssistant":
       return { ...state, assistantOpen: !state.assistantOpen };
     case "closeAssistant":
@@ -159,6 +167,7 @@ export function reduceView(state: ViewState, command: ViewCommand): ViewState {
         portfolio: state.portfolio,
         settingsOpen: state.settingsOpen,
         assistantOpen: state.assistantOpen,
+        whatsNewOpen: state.whatsNewOpen,
       };
   }
 }

@@ -53,6 +53,7 @@ describe("sanitizeSettings", () => {
       showHud: false,
       assistantEnabled: false,
       holdingsAccess: "never",
+      seenVersion: 2,
     });
     expect(result.direction).toBe("red-green");
     expect(result.defaultLimit).toBe("all");
@@ -60,6 +61,8 @@ describe("sanitizeSettings", () => {
     expect(result.showHud).toBe(false);
     expect(result.assistantEnabled).toBe(false);
     expect(result.holdingsAccess).toBe("never");
+    expect(result.seenVersion).toBe(2);
+    expect(sanitizeSettings({ seenVersion: -1 }).seenVersion).toBe(0);
   });
 });
 

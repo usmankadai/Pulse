@@ -32,6 +32,8 @@ export interface Settings {
   readonly showHud: boolean;
   readonly assistantEnabled: boolean;
   readonly holdingsAccess: HoldingsAccessSetting;
+  /** Highest APP_VERSION whose What's new the user has opened (not shown in the panel). */
+  readonly seenVersion: number;
 }
 
 export const SETTINGS_STORAGE_KEY = "pulse.settings.v1";
@@ -46,6 +48,7 @@ export const defaultSettings: Settings = {
   showHud: true,
   assistantEnabled: true,
   holdingsAccess: "ask",
+  seenVersion: 0,
 };
 
 function pick<T>(allowed: readonly T[], value: unknown, fallback: T): T {
@@ -68,6 +71,10 @@ export function sanitizeSettings(raw: unknown): Settings {
     assistantEnabled:
       typeof r.assistantEnabled === "boolean" ? r.assistantEnabled : defaultSettings.assistantEnabled,
     holdingsAccess: pick(HOLDINGS_ACCESS, r.holdingsAccess, defaultSettings.holdingsAccess),
+    seenVersion:
+      typeof r.seenVersion === "number" && Number.isInteger(r.seenVersion) && r.seenVersion >= 0
+        ? r.seenVersion
+        : defaultSettings.seenVersion,
   };
 }
 

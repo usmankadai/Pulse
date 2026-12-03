@@ -22,11 +22,34 @@ const Panel = styled.aside`
   border-left: 1px solid ${colors.border};
   background: ${colors.surface};
 
-  /* Phones: a full-screen sheet over the grid instead of a column. */
+  /* Phones: a bottom sheet over the grid instead of a column, leaving the
+     top of the grid visible so the user sees what the assistant changes. */
   @media (max-width: 700px) {
     position: fixed;
-    inset: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 600;
+    height: min(78dvh, 640px);
+    border-left: 0;
+    border-top: 1px solid ${colors.border};
+    border-radius: 12px 12px 0 0;
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.35);
+  }
+`;
+
+/** The sheet's drag-handle look on phones; purely visual (close with ✕). */
+const Handle = styled.div`
+  display: none;
+
+  @media (max-width: 700px) {
+    display: block;
+    align-self: center;
+    width: 36px;
+    height: 4px;
+    margin-top: 8px;
+    border-radius: 2px;
+    background: ${colors.border};
   }
 `;
 
@@ -62,6 +85,12 @@ const HeadButton = styled.button`
   font-family: ${fonts.mono};
   font-size: 11px;
   min-height: 28px;
+
+  @media (max-width: 700px) {
+    min-height: 40px; /* touch target */
+    min-width: 40px;
+  }
+
   padding: 0 10px;
   border-radius: 4px;
   border: 1px solid ${colors.border};
@@ -430,6 +459,7 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Panel aria-label="Pulse Assistant">
+      <Handle aria-hidden />
       <Head>
         <Title>
           <Name>PULSE ASSISTANT</Name>

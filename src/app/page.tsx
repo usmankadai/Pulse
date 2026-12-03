@@ -9,12 +9,14 @@ import PairDetail from "@/components/pair-detail";
 import PerformanceHud from "@/components/performance-hud";
 import PortfolioPanel from "@/components/portfolio-panel";
 import SettingsPanel from "@/components/settings-panel";
+import WhatsNewPanel from "@/components/whats-new-panel";
 import { applyAppearance } from "@/lib/appearance";
 import { marketStore } from "@/lib/engine/market-store";
 import { settingsStore } from "@/lib/settings-store";
 import { useConnectionState } from "@/lib/use-connection-state";
 import { useSettings } from "@/lib/use-settings";
 import { useView } from "@/lib/use-view";
+import { APP_VERSION } from "@/lib/version";
 import { viewStore } from "@/lib/view-store";
 import { colors, fonts, layout, tint } from "@/styles/theme";
 
@@ -41,6 +43,20 @@ const TopBar = styled.header`
   align-items: baseline;
   gap: 16px;
   padding: 14px 16px 12px;
+
+  /* Phones: brand and status on the first row, search on the second, the
+     three buttons sharing the third. Nothing may push the page sideways. */
+  @media (max-width: 600px) {
+    flex-wrap: wrap;
+    gap: 10px 8px;
+  }
+`;
+
+/** ⌘K means nothing without a keyboard. */
+const ShortcutHint = styled.span`
+  @media (max-width: 700px) {
+    display: none;
+  }
 `;
 
 const Brand = styled.span`
@@ -48,6 +64,50 @@ const Brand = styled.span`
   font-size: 18px;
   font-weight: 600;
   letter-spacing: 0.3em;
+`;
+
+/** "v2 · what's new": opens the release panel; a dot marks a release not yet opened. */
+const VersionBadge = styled.button<{ $unseen: boolean }>`
+  align-self: center;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 9px;
+  font-family: ${fonts.mono};
+  font-size: 11px;
+  border-radius: 999px;
+  border: 1px solid ${tint(colors.accent, 55)};
+  background: ${tint(colors.accent, 10)};
+  color: ${colors.textPrimary};
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: ${colors.accent};
+  }
+
+  &::after {
+    content: "";
+    display: ${(p) => (p.$unseen ? "block" : "none")};
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: ${colors.accent};
+  }
+`;
+
+/** The "· what's new" part, dropped on phones where the top bar is tight. */
+const BadgeDetail = styled.span`
+  color: ${colors.textSecondary};
+
+  @media (max-width: 600px) {
+    display: none;
+  }
 `;
 
 const Sub = styled.span`
@@ -85,10 +145,14 @@ const SearchInput = styled.input`
     border-color: ${colors.accent};
   }
 
+  /* Phones: search gets its own full-width row under the brand. */
   @media (max-width: 600px) {
-    flex: 1;
+    order: 2;
+    flex: 1 1 100%;
     width: auto;
     min-width: 0;
+    margin-left: 0;
+    min-height: 36px;
   }
 `;
 
@@ -109,10 +173,22 @@ const TopBarButton = styled.button<{ $active?: boolean }>`
     color: ${colors.textPrimary};
     border-color: ${colors.accent};
   }
+
+  @media (max-width: 600px) {
+    order: 3;
+    flex: 1 1 0;
+    min-height: 36px;
+    text-align: center;
+  }
 `;
 
 const StatusSlot = styled.span`
   align-self: center;
+
+  @media (max-width: 600px) {
+    order: 1;
+    margin-left: auto;
+  }
 `;
 
 const DegradedBanner = styled.div<{ $level: "warn" | "down" }>`
@@ -169,6 +245,7 @@ export default function Home() {
     [],
   );
   const handleSettingsClose = useCallback(() => viewStore.dispatch({ type: "closeSettings" }), []);
+  const handleWhatsNewClose = useCallback(() => viewStore.dispatch({ type: "closeWhatsNew" }), []);
   const handleAssistantClose = useCallback(() => viewStore.dispatch({ type: "closeAssistant" }), []);
   const settings = useSettings();
   const assistantOpen = view.assistantOpen && settings.assistantEnabled;
@@ -214,6 +291,14 @@ export default function Home() {
     <Shell>
       <TopBar>
         <Brand>PULSE</Brand>
+        <VersionBadge
+          $unseen={settings.seenVersion < APP_VERSION}
+          onClick={() => viewStore.dispatch({ type: "openWhatsNew" })}
+          aria-label={`Pulse v${APP_VERSION}: what's new`}
+        >
+          v{APP_VERSION}
+          <BadgeDetail>· what&apos;s new</BadgeDetail>
+        </VersionBadge>
         <Sub>real-time crypto market dashboard</Sub>
         <SearchInput
           ref={searchRef}
@@ -235,7 +320,7 @@ export default function Home() {
             aria-pressed={view.assistantOpen}
             onClick={() => viewStore.dispatch({ type: "toggleAssistant" })}
           >
-            Assistant ⌘K
+            Assistant <ShortcutHint>⌘K</ShortcutHint>
           </TopBarButton>
         )}
         <TopBarButton
@@ -289,6 +374,7 @@ export default function Home() {
       </Workspace>
       {/* Outside DataArea: settings hold no market data, so they never dim. */}
       {view.settingsOpen && <SettingsPanel onClose={handleSettingsClose} />}
+      {view.whatsNewOpen && <WhatsNewPanel onClose={handleWhatsNewClose} />}
       {settings.showHud && <PerformanceHud besideAssistant={assistantOpen} />}
     </Shell>
   );
