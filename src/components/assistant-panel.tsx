@@ -8,6 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
+import SparkleIcon from "./sparkle-icon";
 import { assistantStore, useAssistant } from "@/lib/assistant/assistant";
 import type { ChatItem } from "@/lib/assistant/assistant-store";
 import { toParagraphs } from "@/lib/assistant/text";
@@ -63,9 +64,20 @@ const Head = styled.header`
 
 const Title = styled.div`
   display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+
+  & > svg {
+    color: ${colors.accent};
+    flex: 0 0 auto;
+  }
+`;
+
+const TitleText = styled.div`
+  display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-right: auto;
 `;
 
 const Name = styled.h2`
@@ -494,8 +506,11 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
       <Handle aria-hidden />
       <Head>
         <Title>
-          <Name>PULSE ASSISTANT</Name>
-          <PoweredBy>Powered by Claude</PoweredBy>
+          <SparkleIcon size={18} />
+          <TitleText>
+            <Name>PULSE ASSISTANT</Name>
+            <PoweredBy>Powered by Claude</PoweredBy>
+          </TitleText>
         </Title>
         <HeadButton onClick={assistantStore.newChat} disabled={items.length === 0}>
           New chat

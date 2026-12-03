@@ -9,12 +9,14 @@ import PairDetail from "@/components/pair-detail";
 import PerformanceHud from "@/components/performance-hud";
 import PortfolioPanel from "@/components/portfolio-panel";
 import SettingsPanel from "@/components/settings-panel";
+import SparkleIcon from "@/components/sparkle-icon";
 import WhatsNewPanel from "@/components/whats-new-panel";
 import { applyAppearance } from "@/lib/appearance";
 import { marketStore } from "@/lib/engine/market-store";
 import { settingsStore } from "@/lib/settings-store";
 import { useConnectionState } from "@/lib/use-connection-state";
 import { useSettings } from "@/lib/use-settings";
+import { useShortcutLabel } from "@/lib/use-shortcut-label";
 import { useView } from "@/lib/use-view";
 import { APP_VERSION } from "@/lib/version";
 import { viewStore } from "@/lib/view-store";
@@ -52,8 +54,10 @@ const TopBar = styled.header`
   }
 `;
 
-/** ⌘K means nothing without a keyboard. */
+/** ⌘K / Ctrl K means nothing without a keyboard. */
 const ShortcutHint = styled.span`
+  color: ${colors.textSecondary};
+
   @media (max-width: 700px) {
     display: none;
   }
@@ -182,6 +186,31 @@ const TopBarButton = styled.button<{ $active?: boolean }>`
   }
 `;
 
+/**
+ * Pulse Assistant's button: the app's accent blue all the time, the colour
+ * that already means "assistant" (action chips, highlighted rows, chart
+ * overlays), so it stands out from Portfolio and Settings without using the
+ * yellow or red the app reserves for feed warnings.
+ */
+const AssistantButton = styled(TopBarButton)`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-color: ${colors.accent};
+  background: ${(p) => tint(colors.accent, p.$active ? 28 : 14)};
+  color: ${colors.textPrimary};
+
+  &:hover {
+    background: ${tint(colors.accent, 24)};
+  }
+
+  svg {
+    color: ${colors.accent};
+    flex: 0 0 auto;
+  }
+`;
+
 const StatusSlot = styled.span`
   align-self: center;
 
@@ -248,6 +277,7 @@ export default function Home() {
   const handleWhatsNewClose = useCallback(() => viewStore.dispatch({ type: "closeWhatsNew" }), []);
   const handleAssistantClose = useCallback(() => viewStore.dispatch({ type: "closeAssistant" }), []);
   const settings = useSettings();
+  const shortcut = useShortcutLabel();
   const assistantOpen = view.assistantOpen && settings.assistantEnabled;
   const connection = useConnectionState();
   // "connecting" isn't degraded: there's no data on screen yet to mistrust.
@@ -315,13 +345,17 @@ export default function Home() {
           spellCheck={false}
         />
         {settings.assistantEnabled && (
-          <TopBarButton
+          <AssistantButton
             $active={view.assistantOpen}
             aria-pressed={view.assistantOpen}
+            aria-keyshortcuts="Meta+K Control+K"
             onClick={() => viewStore.dispatch({ type: "toggleAssistant" })}
           >
-            Assistant <ShortcutHint>⌘K</ShortcutHint>
-          </TopBarButton>
+            <SparkleIcon />
+            Assistant
+            {/* The space keeps screen readers from reading "AssistantCtrl K"; flex ignores it for layout. */}
+            {shortcut !== null && <ShortcutHint> {shortcut}</ShortcutHint>}
+          </AssistantButton>
         )}
         <TopBarButton
           onClick={() => viewStore.dispatch({ type: "openPortfolio", asset: null })}
