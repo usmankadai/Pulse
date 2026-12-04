@@ -18,6 +18,7 @@ export const assistantStore = new AssistantStore({
     return executeTool(parsed.call, context);
   },
   isAction: (name) => ACTION_TOOLS.has(name),
+  storage: () => (typeof window === "undefined" ? null : window.sessionStorage),
   captureUndo: () => {
     const before = viewStore.getSnapshot();
     return () => viewStore.dispatch({ type: "restore", state: before });
