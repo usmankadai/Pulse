@@ -6,7 +6,9 @@
  * the window, so Align re-creates the app frame inside the backdrop and the
  * panel slides to the app's edge, not the monitor's. With Pulse Assistant
  * docked, the backdrop stops at the assistant's column so the assistant
- * stays usable (and visible) while a panel is open.
+ * stays usable (and visible) while a panel is open. On desktop it also starts
+ * below the top bar (its height is published as --pulse-topbar-h), so the
+ * top bar's buttons are never half covered and stay usable too.
  */
 import styled from "styled-components";
 import { useAssistantDocked } from "@/lib/use-assistant-docked";
@@ -14,15 +16,20 @@ import { assistantDockInset, layout } from "@/styles/theme";
 
 const Backdrop = styled.div<{ $docked: boolean }>`
   position: fixed;
-  top: 0;
+  top: var(--pulse-topbar-h, 0px);
   bottom: 0;
   left: 0;
   right: ${(p) => (p.$docked ? assistantDockInset : "0")};
   z-index: 500;
   background: rgba(0, 0, 0, 0.4);
+
+  /* Phones: panels are full screen, so they cover the (wrapped) top bar whole. */
+  @media (max-width: 700px) {
+    top: 0;
+  }
 `;
 
-/** `full` escapes the app frame on purpose: full chart means the whole window (minus a docked assistant). */
+/** `full` escapes the app frame on purpose: full chart means the whole window below the top bar (minus a docked assistant). */
 const Align = styled.div<{ $docked: boolean; $full: boolean }>`
   height: 100%;
   width: 100%;

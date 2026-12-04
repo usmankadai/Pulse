@@ -16,8 +16,8 @@ import { marketStore } from "@/lib/engine/market-store";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { formatPrice, formatQuantity, formatUsd, formatUsdSigned } from "@/lib/format";
 import { computePortfolio, type Holding } from "@/lib/portfolio";
-import { useFlashEnabled } from "@/lib/use-settings";
-import { colors, fonts, series, seriesOther, tint } from "@/styles/theme";
+import { useFlashEnabled, useResolvedTheme } from "@/lib/use-settings";
+import { colors, fonts, seriesFor, seriesOther, tint } from "@/styles/theme";
 
 // Module-level for stable useSyncExternalStore identities.
 const subMarket = (listener: () => void) => marketStore.subscribe(listener);
@@ -322,6 +322,11 @@ const Field = styled.input`
     outline: none;
     border-color: ${colors.accent};
   }
+
+  /* 16px stops iOS Safari zooming the page when a field is focused. */
+  @media (max-width: 700px) {
+    font-size: 16px;
+  }
 `;
 
 const AssetField = styled(Field)`
@@ -386,7 +391,7 @@ interface PortfolioPanelProps {
 
 /** Stable per-asset colour: assigned by holdings order, not by live value, so
  *  a slice never changes hue when prices reorder the ranking. */
-function colorFor(asset: string, holdings: readonly Holding[]): string {
+function colorFor(asset: string, holdings: readonly Holding[], series: readonly string[]): string {
   const index = holdings.findIndex((h) => h.asset === asset);
   return index >= 0 && index < series.length ? series[index] : seriesOther;
 }
@@ -448,12 +453,15 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
     return computePortfolio(portfolioStore.getHoldings(), (symbol) => marketStore.getTicker(symbol));
   }, [marketVersion, portfolioVersion]);
 
+  // Darker shades in light mode so every slice keeps its contrast (see theme.ts).
+  const series = seriesFor(useResolvedTheme());
+
   const slices: DonutSlice[] = useMemo(
     () =>
       summary.positions
         .filter((p) => p.priced && p.weight > 0)
-        .map((p) => ({ asset: p.asset, weight: p.weight, color: colorFor(p.asset, holdings) })),
-    [summary, holdings],
+        .map((p) => ({ asset: p.asset, weight: p.weight, color: colorFor(p.asset, holdings, series) })),
+    [summary, holdings, series],
   );
 
   // Tick-flash the total value so live revaluation is visible (grid convention).
@@ -673,7 +681,7 @@ export default function PortfolioPanel({ onClose, initialAsset = null }: Portfol
                 {summary.positions.map((p) => (
                   <Tr key={p.asset} $muted={!p.priced}>
                     <AssetCell>
-                      <Swatch $color={colorFor(p.asset, holdings)} />
+                      <Swatch $color={colorFor(p.asset, holdings, series)} />
                       {p.asset}
                     </AssetCell>
                     <NumDim>{formatQuantity(p.quantity)}</NumDim>
