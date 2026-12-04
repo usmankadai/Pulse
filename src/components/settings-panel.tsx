@@ -11,6 +11,7 @@ import OverlayFrame from "./overlay-frame";
 import { portfolioStore } from "@/lib/engine/portfolio-store";
 import { settingsStore, type DirectionSetting, type Settings } from "@/lib/settings-store";
 import { useResolvedTheme, useSettings } from "@/lib/use-settings";
+import { useShortcutLabel } from "@/lib/use-shortcut-label";
 import { colors, directionSwatch, fonts, tint } from "@/styles/theme";
 
 const subPortfolio = (listener: () => void) => portfolioStore.subscribe(listener);
@@ -264,6 +265,8 @@ const update = (patch: Partial<Settings>) => settingsStore.update(patch);
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const settings = useSettings();
   const mode = useResolvedTheme();
+  // "⌘K" on Apple devices, "Ctrl K" elsewhere, matching the top-bar button.
+  const shortcut = useShortcutLabel();
   useSyncExternalStore(subPortfolio, getPortfolioVersion, getZero);
   const holdingCount = portfolioStore.getHoldings().length;
   const [confirmClear, setConfirmClear] = useState(false);
@@ -433,7 +436,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
               <Row>
                 <Label id="assistant-label">
                   Enable Pulse Assistant
-                  <Hint>Hides the Assistant button and ⌘K when off</Hint>
+                  <Hint>Hides the Assistant button and {shortcut ?? "its keyboard shortcut"} when off</Hint>
                 </Label>
                 <Switch
                   role="switch"

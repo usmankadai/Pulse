@@ -16,9 +16,10 @@ import TradeTape from "./trade-tape";
 import { marketStore } from "@/lib/engine/market-store";
 import { pairFeeds } from "@/lib/engine/pair-feed-registry";
 import { changePercent, formatPrice } from "@/lib/format";
+import { useResolvedTheme } from "@/lib/use-settings";
 import { useView } from "@/lib/use-view";
 import { viewStore, type ChartOverlay } from "@/lib/view-store";
-import { colors, fonts, series } from "@/styles/theme";
+import { colors, fonts, seriesFor } from "@/styles/theme";
 
 const Panel = styled.section<{ $expanded: boolean }>`
   /* Full chart fills the frame, which is the whole window minus a docked assistant. */
@@ -116,8 +117,8 @@ const ExpandButton = styled.button`
   }
 `;
 
-/** One colour per overlay slot, from the categorical palette (canvas needs literal colours). */
-export const OVERLAY_COLORS = [series[0], series[4], series[2]];
+/** Overlay slots use blue, violet and yellow from the categorical palette (canvas needs literal colours). */
+const OVERLAY_SLOTS = [0, 4, 2];
 
 const Legend = styled.ul`
   position: absolute;
@@ -174,7 +175,11 @@ export default function PairDetail({ symbol, onClose }: PairDetailProps) {
   const [feed] = useState(() => pairFeeds.feedFor(symbol));
   // In viewStore so Pulse Assistant can switch modes and draw overlays too.
   const { chartExpanded: expanded, overlays } = useView();
-  const chartOverlays = overlays.map((overlay, i) => ({ ...overlay, color: OVERLAY_COLORS[i % OVERLAY_COLORS.length] }));
+  const series = seriesFor(useResolvedTheme());
+  const chartOverlays = overlays.map((overlay, i) => ({
+    ...overlay,
+    color: series[OVERLAY_SLOTS[i % OVERLAY_SLOTS.length]],
+  }));
 
   useEffect(() => pairFeeds.retain(feed), [feed]);
 

@@ -162,7 +162,7 @@ ${directionRules("light", ':root[data-theme="light"]')}
  * direct value labels, never colour alone. Deliberately distinct from
  * up/down, which encode price direction rather than identity.
  */
-export const series = [
+const darkSeries = [
   "#3987e5", // blue
   "#199e70", // aqua
   "#c98500", // yellow
@@ -172,6 +172,27 @@ export const series = [
   "#d55181", // magenta
   "#d95926", // orange
 ];
+
+/**
+ * The same eight hues for the light theme, darkened where needed so every
+ * slice keeps ≥ 3.6:1 against the light background (≥ 3.8:1 on white).
+ * Green, magenta and orange already met it and are unchanged.
+ */
+const lightSeries = [
+  "#3082e4", // blue
+  "#179368", // aqua
+  "#b27600", // yellow
+  "#008300", // green
+  "#7e72e5", // violet
+  "#e24f4f", // red
+  "#d55181", // magenta
+  "#d95926", // orange
+];
+
+/** The categorical palette for the theme on screen. Canvas needs literal colours, so it can't follow var(). */
+export function seriesFor(mode: Mode): readonly string[] {
+  return mode === "light" ? lightSeries : darkSeries;
+}
 
 /**
  * Overflow slot: assets beyond the eighth collapse into a muted "Other"

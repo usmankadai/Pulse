@@ -161,7 +161,7 @@ const LinkButton = styled.a<{ $primary?: boolean }>`
 const CHANGES = [
   {
     title: "Pulse Assistant · Powered by Claude",
-    body: "Ask about movers, order books, recent trades and candles. It answers from the live data on this page and shows exactly what it read. Press ⌘K or Ctrl+K.",
+    body: "Ask about movers, order books, recent trades and candles. It answers from the live data on this page and shows exactly what it read. Open it with the ✦ Assistant button.",
   },
   {
     title: "It can change the dashboard",

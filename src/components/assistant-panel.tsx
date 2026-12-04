@@ -294,41 +294,70 @@ const Composer = styled.form`
   gap: 8px;
 `;
 
-const InputRow = styled.div`
+/**
+ * The input box: textarea and send button inside one bordered box, as in
+ * chat apps. Equal padding on all four sides; the textarea's own line box
+ * (20px text + 6px above and below) is exactly the button's 32px, so a
+ * single line and the placeholder sit vertically centred against it.
+ */
+const InputBox = styled.div`
   display: flex;
-  gap: 8px;
   align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid ${colors.border};
+  border-radius: 10px;
+  background: ${colors.background};
+
+  &:focus-within {
+    border-color: ${colors.accent};
+  }
 `;
 
 const Input = styled.textarea`
   flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 32px;
+  max-height: 160px;
   resize: none;
-  min-height: 44px;
-  max-height: 140px;
-  padding: 10px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
   font-family: ${fonts.sans};
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 20px;
   color: ${colors.textPrimary};
-  background: ${colors.background};
-  border: 1px solid ${colors.border};
-  border-radius: 4px;
 
   &:focus {
     outline: none;
-    border-color: ${colors.accent};
+  }
+
+  &::placeholder {
+    color: ${colors.textSecondary};
   }
 
   &:disabled {
     color: ${colors.textDim};
   }
+
+  /* 16px stops iOS Safari zooming the page when the box is focused. */
+  @media (max-width: 700px) {
+    font-size: 16px;
+    line-height: 22px;
+    padding: 5px 4px;
+  }
 `;
 
-/** Icon-only, square: an up arrow to send, a square to stop (the chat-app convention). */
+/** Icon-only, inside the box: an up arrow to send, a square to stop (the chat-app convention). */
 const SendButton = styled(Button)`
   flex: 0 0 auto;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  border-radius: 8px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -477,6 +506,16 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
     inputRef.current?.focus();
   }, []);
 
+  // Grow with the text up to max-height, then scroll; shrink back when cleared.
+  // Set on the element directly: the height depends on the rendered text, so it
+  // can only be measured after layout.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft]);
+
   // Follow the conversation as it grows, unless the reader has scrolled up.
   // "Following" is decided when the reader scrolls, not after new content
   // lands: by then a long answer has already pushed the bottom away.
@@ -549,11 +588,11 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
         }}
       >
         {!live && <StaleNote>Prices aren&apos;t live, so the assistant is paused until the feed reconnects.</StaleNote>}
-        <InputRow>
+        <InputBox>
           <Input
             ref={inputRef}
             value={draft}
-            rows={2}
+            rows={1}
             maxLength={2000}
             disabled={!live}
             placeholder={live ? "Ask about the market" : "Paused until prices are live"}
@@ -581,7 +620,7 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
               <SendIcon />
             </SendButton>
           )}
-        </InputRow>
+        </InputBox>
         <Footer>
           <span>{questionsLeft === null ? "" : `${questionsLeft} questions left today`}</span>
           <span>Not financial advice</span>

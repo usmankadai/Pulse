@@ -151,7 +151,8 @@ const SearchInput = styled.input`
     border-color: ${colors.accent};
   }
 
-  /* Phones: search gets its own full-width row under the brand. */
+  /* Phones: search gets its own full-width row under the brand, at 16px so
+     iOS Safari doesn't zoom the page when it's focused. */
   @media (max-width: 600px) {
     order: 2;
     flex: 1 1 100%;
@@ -159,6 +160,7 @@ const SearchInput = styled.input`
     min-width: 0;
     margin-left: 0;
     min-height: 36px;
+    font-size: 16px;
   }
 `;
 
@@ -281,6 +283,23 @@ export default function Home() {
   // tools, later) change the dashboard through the same commands as clicks.
   const view = useView();
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const topBarRef = useRef<HTMLElement | null>(null);
+
+  // Publish the top bar's height so slide-over panels can start below it
+  // (OverlayFrame). Measured, not hard-coded: it changes when it wraps.
+  useEffect(() => {
+    const bar = topBarRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--pulse-topbar-h", `${bar.getBoundingClientRect().bottom}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--pulse-topbar-h");
+    };
+  }, []);
   const handleSelect = useCallback(
     (symbol: string) => viewStore.dispatch({ type: "openPair", symbol }),
     [],
@@ -355,7 +374,7 @@ export default function Home() {
 
   return (
     <Shell>
-      <TopBar>
+      <TopBar ref={topBarRef}>
         <Brand>PULSE</Brand>
         <VersionBadge
           $unseen={settings.seenVersion < APP_VERSION}
