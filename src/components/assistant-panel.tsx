@@ -6,6 +6,7 @@
  * loop and tools live in lib/assistant, so this component is presentation
  * plus the composer.
  */
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import SparkleIcon from "./sparkle-icon";
@@ -403,6 +404,11 @@ const StaleNote = styled.p`
   font-family: ${fonts.mono};
   font-size: 11px;
   color: ${colors.danger};
+
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
 `;
 
 const SUGGESTIONS = [
@@ -587,7 +593,12 @@ export default function AssistantPanel({ onClose }: { onClose: () => void }) {
           send(draft);
         }}
       >
-        {!live && <StaleNote>Prices aren&apos;t live, so the assistant is paused until the feed reconnects.</StaleNote>}
+        {!live && (
+          <StaleNote>
+            Prices aren&apos;t live, so the assistant is paused until the feed reconnects.{" "}
+            <Link href="/connectivity">Check connection</Link>
+          </StaleNote>
+        )}
         <InputBox>
           <Input
             ref={inputRef}

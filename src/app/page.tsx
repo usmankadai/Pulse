@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef } from "react";
 import styled from "styled-components";
 import AssistantHint from "@/components/assistant-hint";
@@ -254,6 +255,11 @@ const DegradedBanner = styled.div<{ $level: "warn" | "down" }>`
   border-bottom: 1px solid ${colors.border};
 `;
 
+const BannerLink = styled(Link)`
+  color: inherit;
+  text-underline-offset: 3px;
+`;
+
 /**
  * Everything data-bearing sits in here so degraded states dim it as one
  * unit — the cardinal sin in a money UI is stale data that looks fresh.
@@ -433,12 +439,14 @@ export default function Home() {
       </TopBar>
       {connection === "reconnecting" && (
         <DegradedBanner $level="warn">
-          connection lost — reconnecting; prices shown may be stale
+          connection lost — reconnecting; prices shown may be stale ·{" "}
+          <BannerLink href="/connectivity">check connection</BannerLink>
         </DegradedBanner>
       )}
       {connection === "stale" && (
         <DegradedBanner $level="down">
-          stream silent — prices are stale; forcing a reconnect
+          stream silent — prices are stale; forcing a reconnect ·{" "}
+          <BannerLink href="/connectivity">check connection</BannerLink>
         </DegradedBanner>
       )}
       <Workspace>

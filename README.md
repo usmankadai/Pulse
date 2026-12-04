@@ -121,7 +121,7 @@ Dev console trick: `__pulseSocket.dropConnectionForTesting()` force-drops the so
 
 ```
 src/
-  app/                 pages: dashboard, /connectivity diagnostic, icon + OG card
+  app/                 pages: dashboard, /connectivity (SocketManager diagnostics), icon + OG card
   app/api/assistant/   the one server route: Claude proxy for Pulse Assistant
   lib/engine/          the core: socket manager, parsers, batcher, stores, ring buffer, pair feeds
   lib/assistant/       agent loop, tools, conversation store, wire protocol, limits (plain TS, unit-tested)
