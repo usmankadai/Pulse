@@ -27,6 +27,7 @@ import {
   streamNames,
 } from "./binance-streams";
 import { engineCounters } from "./metrics";
+import { RingBuffer } from "./ring-buffer";
 
 export type ConnectionState =
   | "idle" // never connected (nothing subscribed yet)
@@ -34,6 +35,36 @@ export type ConnectionState =
   | "connected"
   | "stale" // socket open but silent past the staleness deadline
   | "reconnecting"; // dropped; backoff timer or retry attempt in flight
+
+/** One connection-state change, for the diagnostics page's recent-events list. */
+export interface StateTransition {
+  readonly state: ConnectionState;
+  /** Wall-clock ms (Date.now()). */
+  readonly at: number;
+}
+
+/**
+ * A read-only snapshot of the manager for /connectivity. Times are wall-clock
+ * ms (Date.now()) or null when the event hasn't happened yet.
+ */
+export interface SocketDiagnostics {
+  readonly url: string;
+  readonly state: ConnectionState;
+  readonly staleAfterMs: number;
+  /** Failed attempts since the last successful open; 0 while connected. */
+  readonly reconnectAttempts: number;
+  readonly connectedAt: number | null;
+  readonly lastMessageAt: number | null;
+  /** When the next reconnect attempt fires, while one is scheduled. */
+  readonly nextRetryAt: number | null;
+  /** Streams with at least one listener. */
+  readonly streams: readonly string[];
+  /** Oldest → newest. */
+  readonly transitions: readonly StateTransition[];
+}
+
+/** How many state changes the diagnostics page can show. */
+const TRANSITION_HISTORY = 20;
 
 interface SocketManagerOptions {
   url?: string;
@@ -68,6 +99,11 @@ export class SocketManager {
   private readonly pendingSub = new Set<string>();
   private readonly pendingUnsub = new Set<string>();
   private controlTimer: ReturnType<typeof setTimeout> | null = null;
+  // Diagnostics only: plain fields written on events, read by getDiagnostics().
+  private connectedAt: number | null = null;
+  private lastMessageAt: number | null = null;
+  private nextRetryAt: number | null = null;
+  private readonly transitions = new RingBuffer<StateTransition>(TRANSITION_HISTORY);
 
   constructor(options: SocketManagerOptions = {}) {
     this.opts = { ...DEFAULTS, ...options };
@@ -91,7 +127,27 @@ export class SocketManager {
   private setState(state: ConnectionState): void {
     if (state === this.state) return;
     this.state = state;
+    this.transitions.push({ state, at: Date.now() });
     for (const listener of this.stateListeners) listener(state);
+  }
+
+  /**
+   * Everything /connectivity shows, as one snapshot. Allocates (the stream
+   * list and transition copy), so it is for a once-a-second poll, not the
+   * hot path.
+   */
+  getDiagnostics(): SocketDiagnostics {
+    return {
+      url: this.opts.url,
+      state: this.state,
+      staleAfterMs: this.opts.staleAfterMs,
+      reconnectAttempts: this.reconnectAttempts,
+      connectedAt: this.connectedAt,
+      lastMessageAt: this.lastMessageAt,
+      nextRetryAt: this.nextRetryAt,
+      streams: [...this.listeners.keys()],
+      transitions: this.transitions.toArray(),
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -204,6 +260,7 @@ export class SocketManager {
     ws.onopen = () => {
       if (ws !== this.ws) return;
       this.reconnectAttempts = 0;
+      this.connectedAt = Date.now();
       this.setState("connected");
       // The listener map is the source of truth on (re)connect: resubscribe
       // everything in one message and drop any queued control ops, which are
@@ -218,6 +275,7 @@ export class SocketManager {
     ws.onmessage = (event: MessageEvent<string>) => {
       if (ws !== this.ws) return;
       this.armStaleTimer();
+      this.lastMessageAt = Date.now();
       engineCounters.framesReceived++;
       this.route(JSON.parse(event.data));
     };
@@ -276,6 +334,7 @@ export class SocketManager {
   private handleDisconnect(): void {
     this.clearStaleTimer();
     this.ws = null;
+    this.connectedAt = null;
     if (this.destroyed) return;
 
     this.setState("reconnecting");
@@ -284,8 +343,10 @@ export class SocketManager {
     // Equal jitter: half deterministic, half random, so simultaneous clients
     // don't stampede Binance in lockstep after an outage.
     const delay = cap / 2 + Math.random() * (cap / 2);
+    this.nextRetryAt = Date.now() + delay;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
+      this.nextRetryAt = null;
       this.connect();
     }, delay);
   }
@@ -339,6 +400,7 @@ export class SocketManager {
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
+      this.nextRetryAt = null;
     }
     if (this.controlTimer !== null) {
       clearTimeout(this.controlTimer);
