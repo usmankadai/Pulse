@@ -4,10 +4,15 @@
  * FrameBatcher like every other high-rate source, so the panel commits at
  * most once per frame however fast tokens arrive; structural changes (a new
  * question, a tool call, the consent card) notify straight away.
+ *
+ * The conversation is saved to the tab's sessionStorage whenever it is idle,
+ * so a reload restores it (see chat-session.ts); New chat and closing the tab
+ * end it.
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import { FrameBatcher } from "../engine/raf-batcher";
 import { runAgent, type ToolRun } from "./agent";
+import { CHAT_STORAGE_KEY, highestItemNumber, readSavedChat, type SavedChat } from "./chat-session";
 import type { StreamEvent, TurnUsage } from "./protocol";
 
 export interface ToolCallView {
@@ -60,6 +65,8 @@ export interface AssistantDeps {
   /** Snapshot the dashboard before an answer's first change; returns the function that puts it back. */
   captureUndo: () => () => void;
   schedule?: (flush: () => void) => void;
+  /** Where the conversation is kept across reloads; null (server, tests) means memory only. */
+  storage?: () => Storage | null;
 }
 
 /** "get_order_book(BTCUSDT)": the chip label for a tool call. */
@@ -88,6 +95,7 @@ export class AssistantStore {
    * to tell it, e.g., that the user pressed Undo on its last changes.
    */
   private pendingNotes: string[] = [];
+  private restored = false;
 
   constructor(private readonly deps: AssistantDeps) {
     this.text = new FrameBatcher(deps.schedule);
@@ -103,6 +111,27 @@ export class AssistantStore {
   }
 
   getSnapshot = (): AssistantState => this.state;
+
+  /**
+   * Bring back this tab's conversation after a reload. Idempotent; browser
+   * only. Holdings consent isn't restored: after a reload it is asked again.
+   */
+  restore = (): void => {
+    if (this.restored) return;
+    const storage = this.deps.storage?.() ?? null;
+    if (storage === null) return;
+    this.restored = true;
+    let saved: SavedChat | null = null;
+    try {
+      saved = readSavedChat(storage.getItem(CHAT_STORAGE_KEY));
+    } catch {
+      // Blocked storage: start fresh.
+    }
+    if (saved === null || saved.items.length === 0 || this.state.items.length > 0) return;
+    this.history = saved.history;
+    this.nextId = highestItemNumber(saved.items);
+    this.set({ items: saved.items });
+  };
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -280,6 +309,24 @@ export class AssistantStore {
 
   private set(patch: Partial<AssistantState>): void {
     this.state = { ...this.state, ...patch };
+    // Saved only when idle: mid-answer state isn't worth restoring, and the
+    // last text flush after an answer lands here with working already false.
+    if (!this.state.working) this.save();
     for (const listener of this.listeners) listener();
+  }
+
+  private save(): void {
+    const storage = this.deps.storage?.() ?? null;
+    if (storage === null || !this.restored) return;
+    try {
+      if (this.state.items.length === 0) {
+        storage.removeItem(CHAT_STORAGE_KEY);
+      } else {
+        const saved: SavedChat = { v: 1, history: this.history, items: [...this.state.items] };
+        storage.setItem(CHAT_STORAGE_KEY, JSON.stringify(saved));
+      }
+    } catch {
+      // Full or blocked storage: the chat still works for this page view.
+    }
   }
 }

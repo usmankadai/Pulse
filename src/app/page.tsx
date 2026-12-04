@@ -13,6 +13,7 @@ import SettingsPanel from "@/components/settings-panel";
 import SparkleIcon from "@/components/sparkle-icon";
 import WhatsNewPanel from "@/components/whats-new-panel";
 import { applyAppearance } from "@/lib/appearance";
+import { assistantStore } from "@/lib/assistant/assistant";
 import { marketStore } from "@/lib/engine/market-store";
 import { settingsStore } from "@/lib/settings-store";
 import { useConnectionState } from "@/lib/use-connection-state";
@@ -313,6 +314,7 @@ export default function Home() {
   useEffect(() => {
     marketStore.start();
     settingsStore.load();
+    assistantStore.restore();
     // Defaults apply once, when Pulse opens; later changes to them leave the current view alone.
     const { defaultQuote, defaultLimit } = settingsStore.getSnapshot();
     viewStore.dispatch({ type: "setQuote", quote: defaultQuote });
