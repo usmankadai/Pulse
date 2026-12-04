@@ -23,6 +23,11 @@ Built with Next.js (App Router), React, TypeScript strict, and styled-components
 - **Integrity layer** — visible connection state (live / reconnecting / stale), automatic reconnection with exponential backoff and jitter, 10-second staleness detection, and degraded states that visibly grey the data: in a money UI, stale prices must never look fresh. The portfolio dims with it — values derived from stale prices must not look fresh either — and the assistant pauses.
 - **Responsive** — desktop-first; on phones the grid pans horizontally with a pinned symbol column, the detail panel stacks, the top bar wraps into rows, and the chart is fully touch-operable.
 
+## Diagrams and designs
+
+- **[System design (FigJam)](https://www.figma.com/board/JJxdx1KRWGB0BXQT5jkOfJ/Pulse-%E2%80%94-System-Overview---Data-Flow)**: the architecture overview (engine, React and canvas, Pulse Assistant), the SocketManager state machine, the rAF batching pipeline, the pair-detail and assistant-question sequence diagrams, the component tree, quality gates and deployment. Boxes added or changed in v2 are blue.
+- **[UI design (canvas)](https://claude.ai/artifact/Cq1XL5DenVQrsxwx333Yoe)**: every v2 screen as built, including the assistant answering, changing the dashboard, asking before reading holdings, and paused on a stale feed; plus portfolio, settings, full chart, what's new and the phone layout. Prices and answers on it are sample data.
+
 ## Architecture
 
 ```
